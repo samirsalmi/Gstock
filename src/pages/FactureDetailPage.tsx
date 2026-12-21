@@ -1,0 +1,205 @@
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, Ban, CheckCircle2, CircleDollarSign, FileText, Loader2, Printer, ShieldCheck } from "lucide-react";
+import { useStore } from "../lib/store";
+import { annulerFacture } from "../lib/billing";
+import { ajouterDuree, dateFr, dinars, entier, montant } from "../lib/format";
+import { imprimer } from "../lib/pdf";
+import { errorMessage } from "../lib/backend";
+import { PageHeader } from "../components/Layout";
+import { Card, CardBody, CardHeader } from "../components/ui/card";
+import { Button } from "../components/ui/button";
+import { ConfirmDialog } from "../components/ui/dialog";
+import { Table, Td, Th, Tr } from "../components/ui/table";
+import { EmptyState, InfoRow } from "../components/common";
+import { useToast } from "../components/ui/toast";
+import { StatutFacture } from "./DashboardPage";
+
+export function FactureDetailPage() {
+  const { id } = useParams();
+  const { db, info, update } = useStore();
+  const navigate = useNavigate();
+  const toast = useToast();
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState<"" | "facture" | "garantie">("");
+
+  const f = db.factures.find((x) => x.id === id);
+  if (!f) return <EmptyState icon={<FileText />} title="Facture introuvable" action={<Button onClick={() => navigate("/factures")}>Retour</Button>} />;
+
+  async function print(type: "facture" | "garantie") {
+    setBusy(type);
+    try {
+      const path = await imprimer(type, f!, info.shopName, db.parametres);
+      toast.success(`PDF enregistré : ${path}`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  const g = f.garantie;
+
+  return (
+    <>
+      <button onClick={() => navigate(-1)} className="mb-3 flex cursor-pointer items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
+        <ArrowLeft className="size-4" /> Retour
+      </button>
+      <PageHeader
+        title={`Facture ${f.numero}`}
+        description={`du ${dateFr(f.date)}`}
+        actions={
+          <>
+            {!f.annulee && (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    update((d) => {
+                      const x = d.factures.find((y) => y.id === f.id)!;
+                      x.payee = !x.payee;
+                    })
+                  }
+                >
+                  {f.payee ? <CircleDollarSign /> : <CheckCircle2 />}
+                  {f.payee ? "Marquer non payée" : "Marquer payée"}
+                </Button>
+                <Button variant="outline" onClick={() => setConfirm(true)}>
+                  <Ban /> Annuler la facture
+                </Button>
+              </>
+            )}
+            {g.active && (
+              <Button variant="outline" onClick={() => print("garantie")} disabled={!!busy}>
+                {busy === "garantie" ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Imprimer la garantie
+              </Button>
+            )}
+            <Button onClick={() => print("facture")} disabled={!!busy}>
+              {busy === "facture" ? <Loader2 className="animate-spin" /> : <Printer />} Imprimer la facture
+            </Button>
+          </>
+        }
+      />
+      {f.annulee && (
+        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          Facture annulée le {dateFr(f.annuleeLe)}. Les pièces ont été remises en stock.
+        </div>
+      )}
+      <div className="grid grid-cols-3 gap-6">
+        <div className="col-span-2 flex flex-col gap-6">
+          <Card>
+            <CardHeader title="Détail" actions={<StatutFacture annulee={f.annulee} payee={f.payee} />} />
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Désignation</Th>
+                  <Th>Type</Th>
+                  <Th className="text-right">Qté</Th>
+                  <Th className="text-right">P.U.</Th>
+                  <Th className="text-right">Montant</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {f.lignes.map((l) => (
+                  <Tr key={l.id}>
+                    <Td className="text-slate-900">
+                      {l.designation}
+                      {l.reference && <span className="ml-2 text-xs text-slate-400">{l.reference}</span>}
+                    </Td>
+                    <Td>{l.type === "service" ? "Service" : "Pièce"}</Td>
+                    <Td className="text-right">{l.quantite}</Td>
+                    <Td className="text-right">{montant(l.prixUnitaire)}</Td>
+                    <Td className="text-right font-medium">{montant(l.quantite * l.prixUnitaire)}</Td>
+                  </Tr>
+                ))}
+              </tbody>
+            </Table>
+            <CardBody className="ml-auto w-80 space-y-1.5 text-sm">
+              {(f.totaux.remise > 0 || f.tvaActive) && <Row label="Sous-total" value={dinars(f.totaux.sousTotal)} />}
+              {f.totaux.remise > 0 && <Row label="Remise" value={`− ${dinars(f.totaux.remise)}`} />}
+              {f.tvaActive && (
+                <>
+                  <Row label="Total HT" value={dinars(f.totaux.totalHT)} />
+                  <Row label={`TVA ${montant(f.tauxTva)} %`} value={dinars(f.totaux.montantTva)} />
+                </>
+              )}
+              <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold">
+                <span>{f.tvaActive ? "Total TTC" : "Total"}</span>
+                <span>{dinars(f.totaux.totalTTC)}</span>
+              </div>
+            </CardBody>
+          </Card>
+          {f.notes && (
+            <Card>
+              <CardHeader title="Notes" />
+              <CardBody className="text-sm whitespace-pre-wrap text-slate-700">{f.notes}</CardBody>
+            </Card>
+          )}
+        </div>
+        <div className="flex flex-col gap-6">
+          <Card>
+            <CardHeader title="Client et véhicule" />
+            <CardBody className="py-2">
+              <InfoRow label="Client" value={<Link to={`/clients/${f.clientId}`} className="text-blue-700 hover:underline">{f.client.nom}</Link>} />
+              <InfoRow label="Téléphone" value={f.client.telephone} />
+              <InfoRow
+                label="Véhicule"
+                value={
+                  f.vehicule && f.vehiculeId ? (
+                    <Link to={`/vehicules/${f.vehiculeId}`} className="text-blue-700 hover:underline">
+                      {f.vehicule.immatriculation}
+                    </Link>
+                  ) : null
+                }
+              />
+              {f.vehicule && <InfoRow label="Modèle" value={`${f.vehicule.marque} ${f.vehicule.modele}`} />}
+              <InfoRow label="Kilométrage" value={f.kilometrage !== null ? `${entier(f.kilometrage)} km` : ""} />
+            </CardBody>
+          </Card>
+          <Card>
+            <CardHeader
+              title={
+                <span className="flex items-center gap-2">
+                  <ShieldCheck className="size-4 text-emerald-600" /> Garantie
+                </span>
+              }
+            />
+            <CardBody className="py-2">
+              {g.active ? (
+                <>
+                  <InfoRow label="N°" value={f.numeroGarantie} />
+                  <InfoRow label="Durée" value={`${g.duree} ${g.unite}`} />
+                  <InfoRow label="Valable jusqu'au" value={dateFr(ajouterDuree(f.date, g.duree, g.unite))} />
+                  {g.limiteKm && <InfoRow label="Limite" value={`${entier(g.limiteKm)} km`} />}
+                </>
+              ) : (
+                <p className="py-2 text-sm text-slate-500">Pas de garantie sur cette facture.</p>
+              )}
+            </CardBody>
+          </Card>
+        </div>
+      </div>
+      <ConfirmDialog
+        open={confirm}
+        onClose={() => setConfirm(false)}
+        title={`Annuler la facture ${f.numero} ?`}
+        message="Les pièces seront remises en stock. Le numéro reste utilisé et la facture restera visible comme annulée. Cette action est définitive."
+        confirmLabel="Annuler la facture"
+        destructive
+        onConfirm={() => {
+          update((d) => annulerFacture(d, f.id));
+          toast.success("Facture annulée.");
+        }}
+      />
+    </>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex justify-between text-slate-600">
+      <span>{label}</span>
+      <span>{value}</span>
+    </div>
+  );
+}
