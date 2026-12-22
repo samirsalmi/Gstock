@@ -3,7 +3,7 @@ import { FolderOpen, HardDriveDownload, KeyRound, Lock, Save, ShieldOff } from "
 import { useStore } from "../lib/store";
 import { backend, errorMessage } from "../lib/backend";
 import type { Parametres, UniteGarantie } from "../lib/types";
-import { parseNumber } from "../lib/utils";
+import { NOMBRE_INVALIDE, parseNumber, saisieInvalide } from "../lib/utils";
 import { PageHeader } from "../components/Layout";
 import { Badge, Card, CardBody, CardHeader } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -19,6 +19,9 @@ export function ParametresPage() {
   const set = (k: keyof Parametres) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
 
   function enregistrer() {
+    for (const v of [form.tauxTvaDefaut, form.garantieDureeDefaut].map(String)) {
+      if (!v.trim() || saisieInvalide(v)) return toast.error(`TVA ou durée de garantie. ${NOMBRE_INVALIDE}`);
+    }
     update((d) => {
       d.parametres = {
         ...d.parametres,

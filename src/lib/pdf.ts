@@ -1,6 +1,6 @@
 // Génération des PDF : facture et certificat de garantie (A4, en français).
 
-import { jsPDF } from "jspdf";
+import { GState, jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
 import type { Facture, Parametres } from "./types";
 import { ajouterDuree, dateFr, dinars, dinarsEnLettres, entier, montant } from "./format";
@@ -105,6 +105,25 @@ function piedDePage(doc: Doc, shopName: string, texte: string) {
     doc.line(M, 284, W - M, 284);
     doc.text(texte ? `${shopName} — ${texte}` : shopName, M, 289);
     doc.text(`Page ${i} / ${n}`, W - M, 289, { align: "right" });
+  }
+}
+
+/** « FACTURE ANNULÉE » en diagonale sur chaque page (décret exécutif n° 05-468, art. 10). */
+function mentionAnnulee(doc: Doc) {
+  const texte = "FACTURE ANNULÉE";
+  const angle = 40;
+  const rad = (angle * Math.PI) / 180;
+  for (let i = 1; i <= doc.getNumberOfPages(); i++) {
+    doc.setPage(i);
+    doc.saveGraphicsState();
+    doc.setGState(new GState({ opacity: 0.35 })); // le contenu reste lisible dessous
+    doc.setTextColor(220, 38, 38);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(58);
+    // Départ calculé à la main : l'alignement centré de jsPDF ne tient pas compte de l'angle.
+    const demi = doc.getTextWidth(texte) / 2;
+    doc.text(texte, W / 2 - demi * Math.cos(rad), 150 + demi * Math.sin(rad), { angle });
+    doc.restoreGraphicsState();
   }
 }
 
@@ -216,11 +235,7 @@ export function facturePdf(f: Facture, shopName: string, p: Parametres): jsPDF {
   doc.text("Cachet et signature", W - M - 66, y + 5);
 
   if (f.annulee) {
-    doc.setPage(1);
-    doc.setTextColor(254, 202, 202);
-    doc.setFont("helvetica", "bold");
-    doc.setFontSize(60);
-    doc.text("ANNULÉE", W / 2, 160, { align: "center", angle: 30 });
+    mentionAnnulee(doc);
   }
 
   piedDePage(doc, shopName, p.piedFacture);
