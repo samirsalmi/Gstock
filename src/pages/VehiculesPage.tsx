@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { MarqueLogo } from "../components/MarqueLogo";
 import { useNavigate } from "react-router-dom";
 import { Car, Plus } from "lucide-react";
 import { useStore } from "../lib/store";
@@ -63,7 +64,10 @@ export function VehiculesPage() {
                 <Tr key={v.id} onClick={() => navigate(`/vehicules/${v.id}`)}>
                   <Td className="font-mono font-medium text-slate-900">{v.immatriculation}</Td>
                   <Td>
-                    {v.marque} {v.modele}
+                    <span className="flex items-center gap-2">
+                      <MarqueLogo marque={v.marque} size="sm" />
+                      {v.marque} {v.modele}
+                    </span>
                   </Td>
                   <Td>{v.annee}</Td>
                   <Td>{client?.nom}</Td>

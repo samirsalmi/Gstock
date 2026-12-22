@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { MarqueLogo } from "../components/MarqueLogo";
 import { Combine, Pencil, Plus, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
 import {
@@ -169,6 +170,7 @@ function ListeEditor({
               selection && memeNom(selection, nom) && "bg-blue-50 hover:bg-blue-50",
             )}
           >
+            {type === "marquesVehicules" && <MarqueLogo marque={nom} size="sm" />}
             <span className="flex-1 text-sm font-medium text-slate-900">{nom}</span>
             <span className="text-xs text-slate-500">{libelleUsage(u) || "inutilisée"}</span>
             <div className="flex gap-0.5" onClick={(e) => e.stopPropagation()}>

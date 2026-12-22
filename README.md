@@ -115,6 +115,15 @@ Une sauvegarde garde le mot de passe qui était actif au moment où elle a été
 - Une pièce peut indiquer les véhicules sur lesquels elle se monte (marque + modèle, ou « tous les modèles » d'une marque).
   Sans véhicule indiqué, elle est considérée comme universelle. Sur une nouvelle facture, les pièces compatibles avec le
   véhicule choisi apparaissent en premier, puis les universelles, puis les autres.
+- Les marques de véhicules s'affichent avec leur logo (listes, fiche véhicule, onglet Listes). Une marque sans logo
+  affiche ses initiales. Les logos ne figurent ni sur les factures, ni sur les garanties, ni sur l'identité de l'application.
+
+### Crédits
+
+Logos des marques automobiles : [Simple Icons](https://simpleicons.org) (paquet npm `simple-icons`, licence CC0 1.0),
+inclus dans l'application pour fonctionner hors ligne. Ces logos sont des marques déposées de leurs propriétaires ;
+ils servent uniquement à indiquer la marque d'un véhicule et n'impliquent aucun partenariat. Simple Icons n'a pas
+de logo pour Mercedes-Benz, Isuzu, Chery ni Geely : ces marques affichent leurs initiales.
 
 ## 9. Structure du code
 

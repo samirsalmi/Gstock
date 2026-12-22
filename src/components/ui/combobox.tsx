@@ -1,7 +1,7 @@
 // Champ texte avec suggestions pendant la saisie. On peut choisir une suggestion
 // ou taper une valeur nouvelle (elle sera ajoutée à la liste à l'enregistrement).
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Plus } from "lucide-react";
 import { cn, normalize } from "../../lib/utils";
 import { Input } from "./input";
@@ -16,7 +16,9 @@ export function Combobox({
   disabled,
   autoFocus,
   className,
+  icon,
 }: {
+  icon?: (option: string) => ReactNode;
   value: string;
   onChange: (v: string) => void;
   options: string[];
@@ -39,7 +41,8 @@ export function Combobox({
     const dedans = tri.filter((o) => !normalize(o).startsWith(q) && normalize(o).includes(q));
     return [...debut, ...dedans].slice(0, MAX);
   }, [value, options]);
-  const nouveau = value.trim() !== "" && !options.some((o) => normalize(o) === normalize(value));
+  const exact = options.find((o) => normalize(o) === normalize(value));
+  const nouveau = value.trim() !== "" && !exact;
 
   // La liste est en position fixe pour ne pas être coupée par une fenêtre de dialogue.
   useLayoutEffect(() => {
@@ -73,7 +76,7 @@ export function Combobox({
         autoFocus={autoFocus}
         placeholder={placeholder}
         autoComplete="off"
-        className="pr-8"
+        className={cn("pr-8", icon && exact && "pl-10")}
         onChange={(e) => {
           onChange(e.target.value);
           setOpen(true);
@@ -98,6 +101,7 @@ export function Combobox({
           }
         }}
       />
+      {icon && exact && <span className="pointer-events-none absolute top-1/2 left-2 flex -translate-y-1/2">{icon(exact)}</span>}
       <ChevronDown className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-slate-400" />
       {visible && rect && (
         <ul
@@ -112,10 +116,11 @@ export function Combobox({
           {filtrees.map((o, i) => (
             <li
               key={o}
-              className={cn("cursor-pointer px-3 py-1.5", i === active ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-50")}
+              className={cn("flex cursor-pointer items-center gap-2 px-3 py-1.5", i === active ? "bg-blue-50 text-blue-800" : "text-slate-700 hover:bg-slate-50")}
               onMouseEnter={() => setActive(i)}
               onClick={() => choisir(o)}
             >
+              {icon?.(o)}
               {o}
             </li>
           ))}

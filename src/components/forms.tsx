@@ -7,6 +7,7 @@ import { lireNombre, NOMBRE_INVALIDE, normalize, nowIso, parseNumber, saisieInva
 import { mouvement } from "../lib/billing";
 import { ajouterMarqueVehicule, ajouterModele, enregistrerValeursPiece, libelleCompat, trouverMarque } from "../lib/listes";
 import { Combobox } from "./ui/combobox";
+import { MarqueLogo } from "./MarqueLogo";
 import { X } from "lucide-react";
 import { Dialog } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -238,7 +239,7 @@ export function VehiculeDialog({
           <Input inputMode="numeric" value={form.kilometrage} onChange={set("kilometrage")} />
         </Field>
         <Field label="Marque" required error={errors.marque}>
-          <Combobox value={form.marque} onChange={(v) => setForm({ ...form, marque: v })} options={marques} placeholder="Renault" />
+          <Combobox value={form.marque} onChange={(v) => setForm({ ...form, marque: v })} options={marques} placeholder="Renault" icon={(m) => <MarqueLogo marque={m} size="sm" />} />
         </Field>
         <Field label="Modèle">
           <Combobox value={form.modele} onChange={(v) => setForm({ ...form, modele: v })} options={modeles} placeholder="Clio 4" />
@@ -442,6 +443,7 @@ function CompatibilitesEditor({ value, onChange }: { value: Compatibilite[]; onC
           }}
           options={db.listes.marquesVehicules.map((m) => m.nom)}
           placeholder="Marque"
+          icon={(m) => <MarqueLogo marque={m} size="sm" />}
         />
         <Combobox className="flex-1" value={modele} onChange={setModele} options={[TOUS, ...modeles]} placeholder={TOUS} disabled={!marque.trim()} />
         <Button variant="outline" onClick={ajouter}>

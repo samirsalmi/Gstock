@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MarqueLogo } from "../components/MarqueLogo";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Car, FilePlus2, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
@@ -100,7 +101,10 @@ export function ClientDetailPage() {
                   <Tr key={v.id} onClick={() => navigate(`/vehicules/${v.id}`)}>
                     <Td className="font-mono font-medium text-slate-900">{v.immatriculation}</Td>
                     <Td>
-                      {v.marque} {v.modele}
+                      <span className="flex items-center gap-2">
+                        <MarqueLogo marque={v.marque} size="sm" />
+                        {v.marque} {v.modele}
+                      </span>
                     </Td>
                     <Td>{v.annee}</Td>
                     <Td className="text-right">{v.kilometrage !== null ? `${entier(v.kilometrage)} km` : ""}</Td>

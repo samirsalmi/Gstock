@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { MarqueLogo } from "../components/MarqueLogo";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Car, FilePlus2, History, Pencil, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
@@ -44,6 +45,7 @@ export function VehiculeDetailPage() {
       </button>
       <PageHeader
         title={`${v.marque} ${v.modele}`.trim()}
+        icon={<MarqueLogo marque={v.marque} size="lg" />}
         description={v.immatriculation}
         actions={
           <>
