@@ -33,9 +33,11 @@ export function dateFr(d: string | null | undefined): string {
 /** Ajoute une durée à une date "YYYY-MM-DD". */
 export function ajouterDuree(date: string, duree: number, unite: "jours" | "mois"): string {
   const [y, m, j] = date.split("-").map(Number);
-  const d = new Date(y, m - 1, j);
-  if (unite === "jours") d.setDate(d.getDate() + duree);
-  else d.setMonth(d.getMonth() + duree);
+  // En mois : si le jour n'existe pas dans le mois d'arrivée (30 février), on prend le dernier jour du mois.
+  const d =
+    unite === "jours"
+      ? new Date(y, m - 1, j + duree)
+      : new Date(y, m - 1 + duree, Math.min(j, new Date(y, m + duree, 0).getDate()));
   const mm = String(d.getMonth() + 1).padStart(2, "0");
   const jj = String(d.getDate()).padStart(2, "0");
   return `${d.getFullYear()}-${mm}-${jj}`;
@@ -85,7 +87,7 @@ function moinsDeMille(n: number, final: boolean): string {
   return txt;
 }
 
-/** Entier positif en lettres (jusqu'à 999 999 999 999). */
+/** Entier positif en lettres. Au-delà du million : « milliard », comme au Journal officiel (jamais « billion »). */
 export function nombreEnLettres(n: number): string {
   n = Math.floor(Math.abs(n));
   if (n === 0) return "zéro";
@@ -94,19 +96,23 @@ export function nombreEnLettres(n: number): string {
   const milliers = Math.floor((n % 1e6) / 1e3);
   const reste = n % 1e3;
   const parts: string[] = [];
-  if (milliards) parts.push(`${moinsDeMille(milliards, true)} milliard${milliards > 1 ? "s" : ""}`);
+  if (milliards) parts.push(`${nombreEnLettres(milliards)} milliard${milliards > 1 ? "s" : ""}`);
   if (millions) parts.push(`${moinsDeMille(millions, true)} million${millions > 1 ? "s" : ""}`);
   if (milliers) parts.push(milliers === 1 ? "mille" : `${moinsDeMille(milliers, false)} mille`);
   if (reste) parts.push(moinsDeMille(reste, true));
   return parts.join(" ");
 }
 
-/** 12500.5 -> "Douze mille cinq cents dinars algériens et cinquante centimes" */
+/**
+ * Rédaction du Journal officiel algérien : « un million de dinars », mais « un million cinq cent mille dinars ».
+ * 12500.5 -> "Douze mille cinq cents dinars algériens et cinquante centimes"
+ */
 export function dinarsEnLettres(total: number): string {
   const cents = Math.round(total * 100);
   const da = Math.floor(cents / 100);
   const c = cents % 100;
-  let txt = `${nombreEnLettres(da)} dinar${da > 1 ? "s" : ""} algérien${da > 1 ? "s" : ""}`;
+  const de = da >= 1e6 && da % 1e6 === 0 ? "de " : "";
+  let txt = `${nombreEnLettres(da)} ${de}dinar${da > 1 ? "s" : ""} algérien${da > 1 ? "s" : ""}`;
   if (c > 0) txt += ` et ${nombreEnLettres(c)} centime${c > 1 ? "s" : ""}`;
   return txt.charAt(0).toUpperCase() + txt.slice(1);
 }

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useStore } from "../lib/store";
 import type { Client, Piece, Vehicule } from "../lib/types";
-import { normalize, nowIso, parseNumber, uid } from "../lib/utils";
+import { lireNombre, NOMBRE_INVALIDE, normalize, nowIso, parseNumber, saisieInvalide, uid } from "../lib/utils";
 import { mouvement } from "../lib/billing";
 import { Dialog } from "./ui/dialog";
 import { Button } from "./ui/button";
@@ -162,6 +162,7 @@ export function VehiculeDialog({
       e.immatriculation = "Ce véhicule existe déjà.";
     }
     if (!form.marque.trim()) e.marque = "La marque est obligatoire.";
+    if (saisieInvalide(form.kilometrage)) e.kilometrage = NOMBRE_INVALIDE;
     setErrors(e);
     if (Object.keys(e).length) return;
 
@@ -228,7 +229,7 @@ export function VehiculeDialog({
         <Field label="Immatriculation" required error={errors.immatriculation}>
           <Input autoFocus value={form.immatriculation} onChange={set("immatriculation")} placeholder="12345-121-16" />
         </Field>
-        <Field label="Kilométrage">
+        <Field label="Kilométrage" error={errors.kilometrage}>
           <Input inputMode="numeric" value={form.kilometrage} onChange={set("kilometrage")} />
         </Field>
         <Field label="Marque" required error={errors.marque}>
@@ -291,6 +292,12 @@ export function PieceDialog({ open, onClose, piece }: { open: boolean; onClose: 
     if (ref && db.pieces.some((p) => p.id !== piece?.id && normalize(p.reference) === normalize(ref))) {
       e.reference = "Cette référence existe déjà.";
     }
+    if (saisieInvalide(form.prixAchat)) e.prixAchat = NOMBRE_INVALIDE;
+    if (!form.prixVente.trim()) e.prixVente = "Le prix de vente est obligatoire.";
+    else if (saisieInvalide(form.prixVente)) e.prixVente = NOMBRE_INVALIDE;
+    // La quantité peut être négative (pièce vendue avant d'être entrée en stock).
+    if (form.quantite.trim() && lireNombre(form.quantite) === null) e.quantite = NOMBRE_INVALIDE;
+    if (saisieInvalide(form.seuilAlerte)) e.seuilAlerte = NOMBRE_INVALIDE;
     setErrors(e);
     if (Object.keys(e).length) return;
 
@@ -356,16 +363,16 @@ export function PieceDialog({ open, onClose, piece }: { open: boolean; onClose: 
             ))}
           </datalist>
         </Field>
-        <Field label="Prix d'achat (DA)">
+        <Field label="Prix d'achat (DA)" error={errors.prixAchat}>
           <Input inputMode="decimal" value={form.prixAchat} onChange={set("prixAchat")} />
         </Field>
-        <Field label="Prix de vente (DA)">
+        <Field label="Prix de vente (DA)" required error={errors.prixVente}>
           <Input inputMode="decimal" value={form.prixVente} onChange={set("prixVente")} />
         </Field>
-        <Field label="Quantité en stock" hint={piece ? "Une correction est enregistrée dans l'historique." : undefined}>
+        <Field label="Quantité en stock" error={errors.quantite} hint={piece ? "Une correction est enregistrée dans l'historique." : undefined}>
           <Input inputMode="decimal" value={form.quantite} onChange={set("quantite")} />
         </Field>
-        <Field label="Seuil d'alerte" hint="Alerte quand la quantité descend à ce niveau.">
+        <Field label="Seuil d'alerte" error={errors.seuilAlerte} hint="Alerte quand la quantité descend à ce niveau.">
           <Input inputMode="decimal" value={form.seuilAlerte} onChange={set("seuilAlerte")} />
         </Field>
         <button type="submit" className="hidden" />
@@ -396,6 +403,8 @@ export function EntreeStockDialog({ open, onClose, piece }: { open: boolean; onC
   if (!piece) return null;
 
   function submit() {
+    if (saisieInvalide(qte)) return setErr(NOMBRE_INVALIDE);
+    if (saisieInvalide(prix)) return setErr(`Prix d'achat. ${NOMBRE_INVALIDE}`);
     const n = parseNumber(qte);
     if (n <= 0) {
       setErr("Saisissez une quantité supérieure à 0.");

@@ -5,7 +5,7 @@ import { useStore } from "../lib/store";
 import { apercuNumero, calculerTotaux, creerFacture, totalLigne } from "../lib/billing";
 import { ajouterDuree, dateFr, dinars, montant } from "../lib/format";
 import type { LigneFacture, TypeLigne, UniteGarantie } from "../lib/types";
-import { parseNumber, today, uid } from "../lib/utils";
+import { lireNombre, NOMBRE_INVALIDE, parseNumber, saisieInvalide, today, uid } from "../lib/utils";
 import { errorMessage } from "../lib/backend";
 import { PageHeader } from "../components/Layout";
 import { Card, CardBody, CardHeader } from "../components/ui/card";
@@ -99,11 +99,26 @@ export function NouvelleFacturePage() {
   function enregistrer() {
     setError("");
     if (!clientId) return setError("Choisissez un client.");
-    const valides = lignesNum.filter((l) => l.designation.trim() && l.quantite > 0);
-    if (valides.length === 0) return setError("Ajoutez au moins une ligne avec une désignation et une quantité.");
-    if (lignes.some((l) => l.type === "piece" && !l.pieceId && l.designation.trim())) {
-      return setError("Chaque ligne « Pièce » doit être choisie dans le stock.");
+    // Seules les lignes de service entièrement vides sont ignorées ; toute autre ligne doit être complète.
+    const vide = (l: LigneSaisie) => l.type === "service" && !l.designation.trim() && !l.prixUnitaire.trim();
+    if (lignes.every(vide)) return setError("Ajoutez au moins une ligne avec une désignation et un prix.");
+    for (const [i, l] of lignes.entries()) {
+      if (vide(l)) continue;
+      const n = `Ligne ${i + 1} : `;
+      if (l.type === "piece" && !l.pieceId) return setError(`${n}choisissez la pièce dans le stock.`);
+      if (!l.designation.trim()) return setError(`${n}la désignation est vide.`);
+      if (saisieInvalide(l.quantite)) return setError(`${n}quantité. ${NOMBRE_INVALIDE}`);
+      if (parseNumber(l.quantite) <= 0) return setError(`${n}la quantité doit être supérieure à 0.`);
+      if (!l.prixUnitaire.trim()) return setError(`${n}indiquez le prix (0 si c'est gratuit).`);
+      if ((lireNombre(l.prixUnitaire) ?? 0) < 0) return setError(`${n}le prix ne peut pas être négatif. Utilisez la remise.`);
+      if (saisieInvalide(l.prixUnitaire)) return setError(`${n}prix. ${NOMBRE_INVALIDE}`);
     }
+    const valides = lignesNum.filter((_, i) => !vide(lignes[i]));
+    if (saisieInvalide(remise)) return setError(`Remise. ${NOMBRE_INVALIDE}`);
+    if (tvaActive && (!tauxTva.trim() || saisieInvalide(tauxTva))) return setError(`Taux de TVA. ${NOMBRE_INVALIDE}`);
+    if (saisieInvalide(km)) return setError(`Kilométrage. ${NOMBRE_INVALIDE}`);
+    if (garantieActive && saisieInvalide(duree)) return setError(`Durée de la garantie. ${NOMBRE_INVALIDE}`);
+    if (garantieActive && saisieInvalide(limiteKm)) return setError(`Limite kilométrique. ${NOMBRE_INVALIDE}`);
     if (garantieActive && parseNumber(duree) <= 0) return setError("Indiquez la durée de la garantie.");
     try {
       const f = update((d) =>
@@ -279,6 +294,9 @@ export function NouvelleFacturePage() {
                           title="Libellé imprimé sur la facture"
                         />
                       </div>
+                    )}
+                    {(saisieInvalide(l.quantite) || saisieInvalide(l.prixUnitaire)) && (
+                      <p className="mt-1.5 ml-[4.5rem] text-xs text-red-700">{NOMBRE_INVALIDE}</p>
                     )}
                     {alerte && <p className="mt-1.5 ml-[4.5rem] text-xs text-amber-700">{alerte}</p>}
                   </div>
