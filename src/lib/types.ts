@@ -26,11 +26,19 @@ export interface Vehicule {
   creeLe: string;
 }
 
+/** Véhicule sur lequel une pièce se monte. `modele: null` = tous les modèles de la marque. */
+export interface Compatibilite {
+  marque: string;
+  modele: string | null;
+}
+
 export interface Piece {
   id: Id;
   reference: string;
   designation: string;
   categorie: string;
+  marque: string; // marque de la pièce (Bosch, Valeo…), facultative
+  compatibilites: Compatibilite[]; // vide = pièce universelle
   prixAchat: number;
   prixVente: number;
   quantite: number;
@@ -120,8 +128,21 @@ export interface Parametres {
   compteurs: Record<string, number>; // année -> dernier numéro utilisé
 }
 
+export interface MarqueVehicule {
+  nom: string;
+  modeles: string[];
+}
+
+/** Listes de suggestions, modifiables dans l'onglet « Listes ». */
+export interface Listes {
+  categories: string[];
+  marquesPieces: string[];
+  marquesVehicules: MarqueVehicule[];
+}
+
 export interface Db {
   version: 1;
+  listes: Listes;
   clients: Client[];
   vehicules: Vehicule[];
   pieces: Piece[];

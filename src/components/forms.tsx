@@ -2,9 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useStore } from "../lib/store";
-import type { Client, Piece, Vehicule } from "../lib/types";
+import type { Client, Compatibilite, Piece, Vehicule } from "../lib/types";
 import { normalize, nowIso, parseNumber, uid } from "../lib/utils";
 import { mouvement } from "../lib/billing";
+import { ajouterMarqueVehicule, ajouterModele, enregistrerValeursPiece, libelleCompat, trouverMarque } from "../lib/listes";
+import { Combobox } from "./ui/combobox";
+import { X } from "lucide-react";
 import { Dialog } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Field, Input, Select, Textarea } from "./ui/input";
@@ -152,6 +155,8 @@ export function VehiculeDialog({
   }, [open, vehicule, clientId]);
 
   const clients = [...db.clients].sort((a, b) => a.nom.localeCompare(b.nom, "fr"));
+  const marques = db.listes.marquesVehicules.map((m) => m.nom);
+  const modeles = trouverMarque(db, form.marque)?.modeles ?? [];
 
   function submit() {
     const e: Record<string, string> = {};
@@ -169,8 +174,8 @@ export function VehiculeDialog({
       const data = {
         clientId: form.clientId,
         immatriculation: immat,
-        marque: form.marque.trim(),
-        modele: form.modele.trim(),
+        marque: ajouterMarqueVehicule(d, form.marque),
+        modele: form.marque.trim() && form.modele.trim() ? ajouterModele(d, form.marque, form.modele) : form.modele.trim(),
         annee: form.annee.trim(),
         kilometrage: form.kilometrage.trim() ? Math.round(parseNumber(form.kilometrage)) : null,
         vin: form.vin.trim().toUpperCase(),
@@ -232,10 +237,10 @@ export function VehiculeDialog({
           <Input inputMode="numeric" value={form.kilometrage} onChange={set("kilometrage")} />
         </Field>
         <Field label="Marque" required error={errors.marque}>
-          <Input value={form.marque} onChange={set("marque")} placeholder="Renault" />
+          <Combobox value={form.marque} onChange={(v) => setForm({ ...form, marque: v })} options={marques} placeholder="Renault" />
         </Field>
         <Field label="Modèle">
-          <Input value={form.modele} onChange={set("modele")} placeholder="Clio 4" />
+          <Combobox value={form.modele} onChange={(v) => setForm({ ...form, modele: v })} options={modeles} placeholder="Clio 4" />
         </Field>
         <Field label="Année">
           <Input inputMode="numeric" value={form.annee} onChange={set("annee")} />
@@ -260,19 +265,22 @@ export function VehiculeDialog({
 export function PieceDialog({ open, onClose, piece }: { open: boolean; onClose: () => void; piece?: Piece | null }) {
   const { db, update } = useStore();
   const toast = useToast();
-  const empty = { reference: "", designation: "", categorie: "", prixAchat: "", prixVente: "", quantite: "0", seuilAlerte: "2" };
+  const empty = { reference: "", designation: "", categorie: "", marque: "", prixAchat: "", prixVente: "", quantite: "0", seuilAlerte: "2" };
   const [form, setForm] = useState(empty);
+  const [compat, setCompat] = useState<Compatibilite[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!open) return;
     setErrors({});
+    setCompat(piece ? piece.compatibilites.map((c) => ({ ...c })) : []);
     setForm(
       piece
         ? {
             reference: piece.reference,
             designation: piece.designation,
             categorie: piece.categorie,
+            marque: piece.marque,
             prixAchat: String(piece.prixAchat),
             prixVente: String(piece.prixVente),
             quantite: String(piece.quantite),
@@ -281,8 +289,6 @@ export function PieceDialog({ open, onClose, piece }: { open: boolean; onClose: 
         : empty,
     );
   }, [open, piece]);
-
-  const categories = [...new Set(db.pieces.map((p) => p.categorie).filter(Boolean))].sort();
 
   function submit() {
     const e: Record<string, string> = {};
@@ -298,11 +304,15 @@ export function PieceDialog({ open, onClose, piece }: { open: boolean; onClose: 
       const data = {
         reference: ref,
         designation: form.designation.trim(),
-        categorie: form.categorie.trim(),
+        categorie: form.categorie,
+        marque: form.marque,
+        compatibilites: compat,
         prixAchat: parseNumber(form.prixAchat),
         prixVente: parseNumber(form.prixVente),
         seuilAlerte: Math.max(0, parseNumber(form.seuilAlerte)),
       };
+      // Catégorie, marque et véhicules : orthographe de la liste, et ajout s'ils sont nouveaux.
+      enregistrerValeursPiece(d, data);
       const qte = parseNumber(form.quantite);
       if (piece) {
         const p = d.pieces.find((x) => x.id === piece.id)!;
@@ -348,13 +358,11 @@ export function PieceDialog({ open, onClose, piece }: { open: boolean; onClose: 
         <Field label="Référence" error={errors.reference}>
           <Input value={form.reference} onChange={set("reference")} />
         </Field>
-        <Field label="Catégorie">
-          <Input list="categories" value={form.categorie} onChange={set("categorie")} placeholder="Filtres, Freinage…" />
-          <datalist id="categories">
-            {categories.map((c) => (
-              <option key={c} value={c} />
-            ))}
-          </datalist>
+        <Field label="Marque de la pièce" hint="Facultatif">
+          <Combobox value={form.marque} onChange={(v) => setForm({ ...form, marque: v })} options={db.listes.marquesPieces} placeholder="Bosch, Valeo…" />
+        </Field>
+        <Field label="Catégorie" className="col-span-2">
+          <Combobox value={form.categorie} onChange={(v) => setForm({ ...form, categorie: v })} options={db.listes.categories} placeholder="Filtres, Freinage…" />
         </Field>
         <Field label="Prix d'achat (DA)">
           <Input inputMode="decimal" value={form.prixAchat} onChange={set("prixAchat")} />
@@ -368,9 +376,73 @@ export function PieceDialog({ open, onClose, piece }: { open: boolean; onClose: 
         <Field label="Seuil d'alerte" hint="Alerte quand la quantité descend à ce niveau.">
           <Input inputMode="decimal" value={form.seuilAlerte} onChange={set("seuilAlerte")} />
         </Field>
+        <div className="col-span-2">
+          <CompatibilitesEditor value={compat} onChange={setCompat} />
+        </div>
         <button type="submit" className="hidden" />
       </form>
     </Dialog>
+  );
+}
+
+/** Liste des véhicules sur lesquels la pièce se monte. Vide = pièce universelle. */
+function CompatibilitesEditor({ value, onChange }: { value: Compatibilite[]; onChange: (v: Compatibilite[]) => void }) {
+  const { db } = useStore();
+  const [marque, setMarque] = useState("");
+  const [modele, setModele] = useState("");
+  const [err, setErr] = useState("");
+  const TOUS = "Tous les modèles";
+  const modeles = trouverMarque(db, marque)?.modeles ?? [];
+
+  function ajouter() {
+    setErr("");
+    if (!marque.trim()) return setErr("Choisissez une marque.");
+    const tous = !modele.trim() || normalize(modele) === normalize(TOUS);
+    const c: Compatibilite = { marque: marque.trim(), modele: tous ? null : modele.trim() };
+    const deja = value.some((x) => normalize(x.marque) === normalize(c.marque) && normalize(x.modele ?? "*") === normalize(c.modele ?? "*"));
+    if (!deja) onChange([...value, c]);
+    setModele("");
+  }
+
+  return (
+    <div className="rounded-lg border border-slate-200 p-3">
+      <p className="text-sm font-medium text-slate-700">Véhicules compatibles</p>
+      <p className="mb-3 text-xs text-slate-500">Laissez vide pour une pièce universelle (huile, ampoule…).</p>
+      {value.length > 0 && (
+        <div className="mb-3 flex flex-wrap gap-1.5">
+          {value.map((c, i) => (
+            <span key={i} className="inline-flex items-center gap-1 rounded-md bg-blue-50 py-0.5 pr-1 pl-2 text-xs font-medium text-blue-800">
+              {libelleCompat(c)}
+              <button
+                type="button"
+                className="cursor-pointer rounded p-0.5 hover:bg-blue-100"
+                onClick={() => onChange(value.filter((_, j) => j !== i))}
+                aria-label="Retirer"
+              >
+                <X className="size-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className="flex items-start gap-2">
+        <Combobox
+          className="flex-1"
+          value={marque}
+          onChange={(v) => {
+            setMarque(v);
+            setModele("");
+          }}
+          options={db.listes.marquesVehicules.map((m) => m.nom)}
+          placeholder="Marque"
+        />
+        <Combobox className="flex-1" value={modele} onChange={setModele} options={[TOUS, ...modeles]} placeholder={TOUS} disabled={!marque.trim()} />
+        <Button variant="outline" onClick={ajouter}>
+          Ajouter
+        </Button>
+      </div>
+      {err && <p className="mt-1 text-xs text-red-600">{err}</p>}
+    </div>
   );
 }
 

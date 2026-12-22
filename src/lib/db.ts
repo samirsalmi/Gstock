@@ -1,6 +1,7 @@
 // Valeurs par défaut et mise à niveau du document de données.
 
 import type { Db, Parametres } from "./types";
+import { listesParDefaut, migrerVersListes } from "./listes";
 
 export const CONDITIONS_GARANTIE_DEFAUT =
   "La garantie couvre les pièces fournies et la main-d'œuvre réalisée par notre atelier, " +
@@ -29,6 +30,7 @@ export function parametresParDefaut(): Parametres {
 export function dbVide(): Db {
   return {
     version: 1,
+    listes: listesParDefaut(),
     clients: [],
     vehicules: [],
     pieces: [],
@@ -42,8 +44,9 @@ export function dbVide(): Db {
 export function normaliserDb(raw: unknown): Db {
   if (!raw || typeof raw !== "object") return dbVide();
   const r = raw as Partial<Db>;
-  return {
+  const d: Db = {
     version: 1,
+    listes: r.listes ?? listesParDefaut(),
     clients: r.clients ?? [],
     vehicules: r.vehicules ?? [],
     pieces: r.pieces ?? [],
@@ -51,4 +54,7 @@ export function normaliserDb(raw: unknown): Db {
     factures: r.factures ?? [],
     parametres: { ...parametresParDefaut(), ...(r.parametres ?? {}) },
   };
+  // Données d'avant les listes : on les crée et on y range les marques, modèles et catégories déjà saisis.
+  migrerVersListes(d, !!r.listes);
+  return d;
 }

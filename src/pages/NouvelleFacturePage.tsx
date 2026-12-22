@@ -7,6 +7,8 @@ import { ajouterDuree, dateFr, dinars, montant } from "../lib/format";
 import type { LigneFacture, TypeLigne, UniteGarantie } from "../lib/types";
 import { parseNumber, today, uid } from "../lib/utils";
 import { errorMessage } from "../lib/backend";
+import { compatibilite } from "../lib/listes";
+import type { Piece } from "../lib/types";
 import { PageHeader } from "../components/Layout";
 import { Card, CardBody, CardHeader } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -61,6 +63,18 @@ export function NouvelleFacturePage() {
   const clients = useMemo(() => [...db.clients].sort((a, b) => a.nom.localeCompare(b.nom, "fr")), [db.clients]);
   const vehicules = db.vehicules.filter((v) => v.clientId === clientId);
   const pieces = useMemo(() => [...db.pieces].sort((a, b) => a.designation.localeCompare(b.designation, "fr")), [db.pieces]);
+  // Avec un véhicule choisi : d'abord les pièces prévues pour lui, puis les universelles, puis les autres.
+  const vehicule = db.vehicules.find((v) => v.id === vehiculeId);
+  const groupes = useMemo(() => {
+    if (!vehicule) return null;
+    const g: Record<"compatible" | "universelle" | "autre", Piece[]> = { compatible: [], universelle: [], autre: [] };
+    for (const pc of pieces) g[compatibilite(pc, vehicule.marque, vehicule.modele)].push(pc);
+    return [
+      { label: `Compatibles avec ${vehicule.marque} ${vehicule.modele}`.trim(), items: g.compatible },
+      { label: "Pièces universelles", items: g.universelle },
+      { label: "Autres véhicules", items: g.autre },
+    ].filter((x) => x.items.length > 0);
+  }, [pieces, vehicule]);
 
   const lignesNum: LigneFacture[] = lignes.map((l) => ({
     id: l.id,
@@ -233,12 +247,15 @@ export function NouvelleFacturePage() {
                         {l.type === "piece" ? (
                           <Select value={l.pieceId} onChange={(e) => choisirPiece(l.id, e.target.value)}>
                             <option value="">— Choisir une pièce —</option>
-                            {pieces.map((pc) => (
-                              <option key={pc.id} value={pc.id}>
-                                {pc.designation}
-                                {pc.reference ? ` (${pc.reference})` : ""} — stock : {pc.quantite} — {montant(pc.prixVente)} DA
-                              </option>
-                            ))}
+                            {groupes
+                              ? groupes.map((g) => (
+                                  <optgroup key={g.label} label={g.label}>
+                                    {g.items.map((pc) => (
+                                      <OptionPiece key={pc.id} piece={pc} />
+                                    ))}
+                                  </optgroup>
+                                ))
+                              : pieces.map((pc) => <OptionPiece key={pc.id} piece={pc} />)}
                           </Select>
                         ) : (
                           <Input
@@ -386,6 +403,16 @@ export function NouvelleFacturePage() {
         }}
       />
     </>
+  );
+}
+
+function OptionPiece({ piece: pc }: { piece: Piece }) {
+  return (
+    <option value={pc.id}>
+      {pc.designation}
+      {pc.marque ? ` ${pc.marque}` : ""}
+      {pc.reference ? ` (${pc.reference})` : ""} — stock : {pc.quantite} — {montant(pc.prixVente)} DA
+    </option>
   );
 }
 

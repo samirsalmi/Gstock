@@ -19,6 +19,7 @@ import { FacturesPage } from "./pages/FacturesPage";
 import { NouvelleFacturePage } from "./pages/NouvelleFacturePage";
 import { FactureDetailPage } from "./pages/FactureDetailPage";
 import { ParametresPage } from "./pages/ParametresPage";
+import { ListesPage } from "./pages/ListesPage";
 
 type Phase =
   | { kind: "loading" }
@@ -33,7 +34,8 @@ export default function App() {
     const json = await backend.unlock(username, password);
     const raw = JSON.parse(json);
     const db = raw === null ? dbVide() : normaliserDb(raw);
-    if (raw === null) await backend.save(JSON.stringify(db));
+    // Premier démarrage, ou données d'une version sans listes : on enregistre la version mise à niveau.
+    if (raw === null || !raw.listes) await backend.save(JSON.stringify(db));
     setPhase({ kind: "ready", info: { ...info, unlocked: true }, db });
   }, []);
 
@@ -89,6 +91,7 @@ export default function App() {
             <Route path="factures" element={<FacturesPage />} />
             <Route path="factures/nouvelle" element={<NouvelleFacturePage />} />
             <Route path="factures/:id" element={<FactureDetailPage />} />
+            <Route path="listes" element={<ListesPage />} />
             <Route path="parametres" element={<ParametresPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>

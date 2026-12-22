@@ -4,6 +4,7 @@ import { useStore } from "../lib/store";
 import { stockBas } from "../lib/billing";
 import { dateFr, dinars, montant } from "../lib/format";
 import { matches } from "../lib/utils";
+import { libelleCompat } from "../lib/listes";
 import type { Piece, TypeMouvement } from "../lib/types";
 import { PageHeader } from "../components/Layout";
 import { Badge, Card } from "../components/ui/card";
@@ -37,7 +38,7 @@ export function StockPage() {
   const rows = useMemo(
     () =>
       db.pieces
-        .filter((p) => matches(q, p.designation, p.reference, p.categorie))
+        .filter((p) => matches(q, p.designation, p.reference, p.categorie, p.marque, ...p.compatibilites.map(libelleCompat)))
         .filter((p) => !cat || p.categorie === cat)
         .filter((p) => !basSeulement || stockBas(p))
         .sort((a, b) => a.designation.localeCompare(b.designation, "fr")),
@@ -75,7 +76,7 @@ export function StockPage() {
       />
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-slate-100 p-4">
-          <SearchInput value={q} onChange={setQ} placeholder="Désignation, référence…" />
+          <SearchInput value={q} onChange={setQ} placeholder="Désignation, référence, marque, véhicule…" />
           <Select value={cat} onChange={(e) => setCat(e.target.value)} className="w-48">
             <option value="">Toutes catégories</option>
             {categories.map((c) => (
@@ -91,6 +92,7 @@ export function StockPage() {
             <thead>
               <tr>
                 <Th>Désignation</Th>
+                <Th>Marque</Th>
                 <Th>Référence</Th>
                 <Th>Catégorie</Th>
                 <Th className="text-right">Prix achat</Th>
@@ -102,7 +104,16 @@ export function StockPage() {
             <tbody>
               {rows.map((p) => (
                 <Tr key={p.id}>
-                  <Td className="font-medium text-slate-900">{p.designation}</Td>
+                  <Td>
+                    <div className="font-medium text-slate-900">{p.designation}</div>
+                    <div className="mt-0.5 text-xs text-slate-500" title={p.compatibilites.map(libelleCompat).join(", ")}>
+                      {p.compatibilites.length === 0
+                        ? "Universelle"
+                        : p.compatibilites.slice(0, 2).map(libelleCompat).join(", ") +
+                          (p.compatibilites.length > 2 ? ` +${p.compatibilites.length - 2}` : "")}
+                    </div>
+                  </Td>
+                  <Td>{p.marque}</Td>
                   <Td className="font-mono text-xs">{p.reference}</Td>
                   <Td>{p.categorie}</Td>
                   <Td className="text-right">{montant(p.prixAchat)}</Td>

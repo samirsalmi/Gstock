@@ -1,5 +1,5 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Car, FileText, LayoutDashboard, Lock, Package, Settings, Users, Wrench } from "lucide-react";
+import { Car, FileText, LayoutDashboard, ListTree, Lock, Package, Settings, Users, Wrench } from "lucide-react";
 import { useStore } from "../lib/store";
 import { stockBas } from "../lib/billing";
 import { cn } from "../lib/utils";
@@ -10,6 +10,7 @@ const NAV = [
   { to: "/vehicules", label: "Véhicules", icon: Car },
   { to: "/stock", label: "Stock", icon: Package },
   { to: "/factures", label: "Factures", icon: FileText },
+  { to: "/listes", label: "Listes", icon: ListTree },
   { to: "/parametres", label: "Paramètres", icon: Settings },
 ];
 

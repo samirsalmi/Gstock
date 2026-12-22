@@ -103,6 +103,19 @@ Une sauvegarde garde le mot de passe qui était actif au moment où elle a été
 - La garantie (durée en jours ou mois, limite km facultative, conditions) se choisit sur chaque facture.
 - Un client ou un véhicule qui a des factures ne peut pas être supprimé ; une pièce présente sur une facture non plus (mettez sa quantité à 0).
 
+### Listes (catégories, marques, modèles)
+
+- Marque et modèle d'un véhicule, catégorie et marque d'une pièce : le champ propose des suggestions pendant la saisie.
+  Une valeur nouvelle est ajoutée automatiquement à la liste à l'enregistrement.
+- Au premier démarrage, les listes contiennent les marques et modèles courants en Algérie, des catégories et des marques de pièces
+  (voir `src/lib/catalogue.ts`). Les données saisies avant cette version y sont versées automatiquement.
+- L'onglet **Listes** permet d'ajouter, renommer, fusionner ou supprimer une entrée. Fusionner déplace toutes les fiches
+  (pièces, véhicules) vers l'entrée choisie. Une entrée encore utilisée ne peut être supprimée qu'en la fusionnant dans une autre.
+  Les factures déjà émises ne changent pas.
+- Une pièce peut indiquer les véhicules sur lesquels elle se monte (marque + modèle, ou « tous les modèles » d'une marque).
+  Sans véhicule indiqué, elle est considérée comme universelle. Sur une nouvelle facture, les pièces compatibles avec le
+  véhicule choisi apparaissent en premier, puis les universelles, puis les autres.
+
 ## 9. Structure du code
 
 ```
@@ -111,6 +124,8 @@ src/                       Interface React + TypeScript (toute la logique métie
   lib/billing.ts           Totaux, numérotation, mouvements de stock
   lib/pdf.ts               Facture et certificat de garantie (jsPDF)
   lib/format.ts            Montants, dates, montant en lettres
+  lib/listes.ts            Listes de suggestions : ajout, renommage, fusion, compatibilités
+  lib/catalogue.ts         Marques/modèles, catégories et marques de pièces de départ
   lib/store.tsx            Données en mémoire + enregistrement chiffré à chaque modification
   lib/backend.ts           Appels vers Rust (et faux backend navigateur)
   pages/                   Un fichier par écran
