@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Ban, CheckCircle2, CircleDollarSign, FileText, Loader2, Printer, ShieldCheck } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, CircleDollarSign, FileText, Loader2, Printer, ShieldCheck, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { annulerFacture } from "../lib/billing";
+import { supprimerFacture } from "../lib/suppression";
 import { ajouterDuree, dateFr, dinars, entier, montant } from "../lib/format";
 import { imprimer } from "../lib/pdf";
 import { errorMessage } from "../lib/backend";
@@ -21,6 +22,7 @@ export function FactureDetailPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
+  const [confirmSuppr, setConfirmSuppr] = useState(false);
   const [busy, setBusy] = useState<"" | "facture" | "garantie">("");
 
   const f = db.factures.find((x) => x.id === id);
@@ -69,6 +71,9 @@ export function FactureDetailPage() {
                 </Button>
               </>
             )}
+            <Button variant="outline" onClick={() => setConfirmSuppr(true)}>
+              <Trash2 /> Supprimer
+            </Button>
             {g.active && (
               <Button variant="outline" onClick={() => print("garantie")} disabled={!!busy}>
                 {busy === "garantie" ? <Loader2 className="animate-spin" /> : <ShieldCheck />} Imprimer la garantie
@@ -140,16 +145,29 @@ export function FactureDetailPage() {
           <Card>
             <CardHeader title="Client et véhicule" />
             <CardBody className="py-2">
-              <InfoRow label="Client" value={<Link to={`/clients/${f.clientId}`} className="text-blue-700 hover:underline">{f.client.nom}</Link>} />
+              <InfoRow
+                label="Client"
+                value={
+                  db.clients.some((c) => c.id === f.clientId) ? (
+                    <Link to={`/clients/${f.clientId}`} className="text-blue-700 hover:underline">
+                      {f.client.nom}
+                    </Link>
+                  ) : (
+                    f.client.nom
+                  )
+                }
+              />
               <InfoRow label="Téléphone" value={f.client.telephone} />
               <InfoRow
                 label="Véhicule"
                 value={
-                  f.vehicule && f.vehiculeId ? (
+                  f.vehicule && f.vehiculeId && db.vehicules.some((x) => x.id === f.vehiculeId) ? (
                     <Link to={`/vehicules/${f.vehiculeId}`} className="text-blue-700 hover:underline">
                       {f.vehicule.immatriculation}
                     </Link>
-                  ) : null
+                  ) : (
+                    f.vehicule?.immatriculation
+                  )
                 }
               />
               {f.vehicule && <InfoRow label="Modèle" value={`${f.vehicule.marque} ${f.vehicule.modele}`} />}
@@ -189,6 +207,30 @@ export function FactureDetailPage() {
         onConfirm={() => {
           update((d) => annulerFacture(d, f.id));
           toast.success("Facture annulée.");
+        }}
+      />
+      <ConfirmDialog
+        open={confirmSuppr}
+        onClose={() => setConfirmSuppr(false)}
+        title={`Supprimer la facture ${f.numero} ?`}
+        message={
+          <>
+            <p>
+              La facture et sa garantie disparaissent définitivement.
+              {!f.annulee && f.lignes.some((l) => l.type === "piece") && " Ses pièces sont remises en stock."}
+            </p>
+            <p className="mt-2">
+              Le numéro {f.numero} ne sera pas réutilisé : il manquera dans la suite des numéros. Pour une facture déjà remise au
+              client, « Annuler la facture » est préférable, car elle reste visible comme annulée.
+            </p>
+          </>
+        }
+        confirmLabel="Supprimer définitivement"
+        destructive
+        onConfirm={() => {
+          update((d) => supprimerFacture(d, f.id));
+          toast.success(`Facture ${f.numero} supprimée.`);
+          navigate("/factures");
         }}
       />
     </>

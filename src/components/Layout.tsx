@@ -67,7 +67,7 @@ export function Layout() {
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
-        <div className="mx-auto max-w-7xl p-8">
+        <div className="w-full p-8">
           <Outlet />
         </div>
       </main>

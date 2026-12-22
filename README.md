@@ -101,7 +101,12 @@ Une sauvegarde garde le mot de passe qui était actif au moment où elle a été
 - Numérotation par année : `F-2026-0001`, et la garantie associée `G-2026-0001`. Le compteur repart à 1 chaque année.
 - Avec la TVA activée, les prix saisis sont **hors taxes** ; le taux par défaut (19 %) se règle dans Paramètres.
 - La garantie (durée en jours ou mois, limite km facultative, conditions) se choisit sur chaque facture.
-- Un client ou un véhicule qui a des factures ne peut pas être supprimé ; une pièce présente sur une facture non plus (mettez sa quantité à 0).
+- Clients, véhicules, pièces et factures ont un bouton **Supprimer**, avec confirmation. Ce qui est déjà utilisé ailleurs
+  reste lisible : une facture garde le nom du client, le véhicule et chaque ligne (désignation, référence, prix) ;
+  les véhicules d'un client supprimé restent enregistrés avec son nom comme ancien propriétaire ; l'historique de stock
+  garde la désignation d'une pièce supprimée.
+- Supprimer une facture non annulée remet ses pièces en stock. Son numéro n'est jamais réutilisé, ce qui laisse un trou
+  dans la suite des numéros : pour une facture déjà remise au client, préférez **Annuler la facture**.
 
 ### Listes (catégories, marques, modèles)
 

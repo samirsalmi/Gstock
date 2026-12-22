@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { supprimerClient } from "../lib/suppression";
 import { MarqueLogo } from "../components/MarqueLogo";
 import { useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Car, FilePlus2, FileText, Pencil, Plus, Trash2 } from "lucide-react";
@@ -31,14 +32,7 @@ export function ClientDetailPage() {
   const total = factures.filter((f) => !f.annulee).reduce((s, f) => s + f.totaux.totalTTC, 0);
 
   function supprimer() {
-    if (factures.length > 0) {
-      toast.error("Ce client a des factures : il ne peut pas être supprimé.");
-      return;
-    }
-    update((d) => {
-      d.clients = d.clients.filter((c) => c.id !== client!.id);
-      d.vehicules = d.vehicules.filter((v) => v.clientId !== client!.id);
-    });
+    update((d) => supprimerClient(d, client!.id));
     toast.success("Client supprimé.");
     navigate("/clients");
   }
@@ -153,9 +147,15 @@ export function ClientDetailPage() {
         onClose={() => setConfirm(false)}
         title="Supprimer ce client ?"
         message={
-          factures.length > 0
-            ? "Ce client a des factures et ne peut pas être supprimé."
-            : `${client.nom} et ses ${vehicules.length} véhicule(s) seront supprimés définitivement.`
+          <>
+            <p>{client.nom} sera supprimé définitivement.</p>
+            {(factures.length > 0 || vehicules.length > 0) && (
+              <p className="mt-2">
+                {factures.length > 0 && `Ses ${factures.length} facture(s) gardent son nom et son téléphone. `}
+                {vehicules.length > 0 && `Ses ${vehicules.length} véhicule(s) restent enregistrés, avec son nom comme ancien propriétaire.`}
+              </p>
+            )}
+          </>
         }
         confirmLabel="Supprimer"
         destructive

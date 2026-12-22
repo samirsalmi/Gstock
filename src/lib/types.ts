@@ -24,6 +24,7 @@ export interface Vehicule {
   couleur: string;
   notes: string;
   creeLe: string;
+  ancienProprietaire?: string; // nom figé si le client a été supprimé (clientId vide)
 }
 
 /** Véhicule sur lequel une pièce se monte. `modele: null` = tous les modèles de la marque. */
@@ -56,6 +57,7 @@ export interface MouvementStock {
   quantite: number; // positif = entrée en stock, négatif = sortie
   motif: string;
   factureId?: Id;
+  pieceDesignation?: string; // nom figé si la pièce a été supprimée
 }
 
 export type TypeLigne = "service" | "piece";

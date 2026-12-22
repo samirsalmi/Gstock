@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { supprimerVehicule } from "../lib/suppression";
 import { MarqueLogo } from "../components/MarqueLogo";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, Car, FilePlus2, History, Pencil, Trash2 } from "lucide-react";
@@ -27,13 +28,7 @@ export function VehiculeDetailPage() {
   const historique = db.factures.filter((f) => f.vehiculeId === v.id).sort((a, b) => b.date.localeCompare(a.date) || b.creeLe.localeCompare(a.creeLe));
 
   function supprimer() {
-    if (historique.length > 0) {
-      toast.error("Ce véhicule a des factures : il ne peut pas être supprimé.");
-      return;
-    }
-    update((d) => {
-      d.vehicules = d.vehicules.filter((x) => x.id !== v!.id);
-    });
+    update((d) => supprimerVehicule(d, v!.id));
     toast.success("Véhicule supprimé.");
     navigate("/vehicules");
   }
@@ -55,7 +50,11 @@ export function VehiculeDetailPage() {
             <Button variant="outline" onClick={() => setConfirm(true)}>
               <Trash2 /> Supprimer
             </Button>
-            <Button onClick={() => navigate(`/factures/nouvelle?client=${v.clientId}&vehicule=${v.id}`)}>
+            <Button
+              onClick={() => navigate(`/factures/nouvelle?client=${v.clientId}&vehicule=${v.id}`)}
+              disabled={!client}
+              title={client ? undefined : "Ce véhicule n'a plus de propriétaire : choisissez-en un avec Modifier."}
+            >
               <FilePlus2 /> Nouvelle facture
             </Button>
           </>
@@ -67,7 +66,15 @@ export function VehiculeDetailPage() {
           <CardBody className="py-2">
             <InfoRow
               label="Propriétaire"
-              value={client && <Link to={`/clients/${client.id}`} className="text-blue-700 hover:underline">{client.nom}</Link>}
+              value={
+                client ? (
+                  <Link to={`/clients/${client.id}`} className="text-blue-700 hover:underline">
+                    {client.nom}
+                  </Link>
+                ) : v.ancienProprietaire ? (
+                  <span className="text-slate-500">{v.ancienProprietaire} (client supprimé)</span>
+                ) : null
+              }
             />
             <InfoRow label="Immatriculation" value={<span className="font-mono">{v.immatriculation}</span>} />
             <InfoRow label="Année" value={v.annee} />
@@ -106,7 +113,11 @@ export function VehiculeDetailPage() {
         open={confirm}
         onClose={() => setConfirm(false)}
         title="Supprimer ce véhicule ?"
-        message={historique.length > 0 ? "Ce véhicule a des factures et ne peut pas être supprimé." : `${v.immatriculation} sera supprimé définitivement.`}
+        message={
+          historique.length > 0
+            ? `${v.immatriculation} sera supprimé. Ses ${historique.length} facture(s) gardent l'immatriculation, la marque et le modèle.`
+            : `${v.immatriculation} sera supprimé définitivement.`
+        }
         confirmLabel="Supprimer"
         destructive
         onConfirm={supprimer}

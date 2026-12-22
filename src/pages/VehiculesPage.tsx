@@ -22,7 +22,7 @@ export function VehiculesPage() {
     () =>
       db.vehicules
         .map((v) => ({ v, client: db.clients.find((c) => c.id === v.clientId) }))
-        .filter(({ v, client }) => matches(q, v.immatriculation, v.marque, v.modele, v.vin, client?.nom))
+        .filter(({ v, client }) => matches(q, v.immatriculation, v.marque, v.modele, v.vin, client?.nom, v.ancienProprietaire))
         .sort((a, b) => a.v.immatriculation.localeCompare(b.v.immatriculation)),
     [db, q],
   );
@@ -70,7 +70,7 @@ export function VehiculesPage() {
                     </span>
                   </Td>
                   <Td>{v.annee}</Td>
-                  <Td>{client?.nom}</Td>
+                  <Td>{client?.nom ?? (v.ancienProprietaire ? <span className="text-slate-400">{v.ancienProprietaire} (supprimé)</span> : "—")}</Td>
                   <Td className="text-right">{v.kilometrage !== null ? `${entier(v.kilometrage)} km` : ""}</Td>
                 </Tr>
               ))}

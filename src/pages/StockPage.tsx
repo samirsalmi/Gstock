@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { supprimerPiece } from "../lib/suppression";
 import { History, PackagePlus, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { stockBas } from "../lib/billing";
@@ -48,14 +49,7 @@ export function StockPage() {
   const nbBas = db.pieces.filter(stockBas).length;
 
   function supprimer(p: Piece) {
-    if (db.factures.some((f) => f.lignes.some((l) => l.pieceId === p.id))) {
-      toast.error("Cette pièce figure sur des factures : mettez sa quantité à 0 plutôt que de la supprimer.");
-      return;
-    }
-    update((d) => {
-      d.pieces = d.pieces.filter((x) => x.id !== p.id);
-      d.mouvements = d.mouvements.filter((m) => m.pieceId !== p.id);
-    });
+    update((d) => supprimerPiece(d, p.id));
     toast.success("Pièce supprimée.");
   }
 
@@ -150,7 +144,12 @@ export function StockPage() {
         open={!!suppr}
         onClose={() => setSuppr(null)}
         title="Supprimer cette pièce ?"
-        message={suppr && `${suppr.designation} et son historique seront supprimés.`}
+        message={
+          suppr &&
+          (db.factures.some((f) => f.lignes.some((l) => l.pieceId === suppr.id))
+            ? `${suppr.designation} sera supprimée du stock. Les factures où elle figure gardent sa désignation, sa référence et son prix.`
+            : `${suppr.designation} sera supprimée du stock.`)
+        }
         confirmLabel="Supprimer"
         destructive
         onConfirm={() => suppr && supprimer(suppr)}

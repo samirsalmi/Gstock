@@ -34,7 +34,7 @@ export function DashboardPage() {
   const ca = duMois.reduce((s, f) => s + f.totaux.totalTTC, 0);
   const impayees = valides.filter((f) => !f.payee);
   const alertes = db.pieces.filter(stockBas).sort((a, b) => a.quantite - b.quantite);
-  const dernieres = [...db.factures].sort((a, b) => b.creeLe.localeCompare(a.creeLe)).slice(0, 5);
+  const dernieres = [...db.factures].sort((a, b) => b.creeLe.localeCompare(a.creeLe) || b.numero.localeCompare(a.numero)).slice(0, 5);
 
   return (
     <>
