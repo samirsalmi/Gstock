@@ -99,6 +99,8 @@ Une sauvegarde garde le mot de passe qui était actif au moment où elle a été
 - Une facture contient des services, des pièces du stock, ou les deux. Les pièces sont **retirées du stock** à l'enregistrement.
 - Une facture enregistrée **ne se modifie pas**. En cas d'erreur : **Annuler la facture** (les pièces reviennent en stock), puis en refaire une.
 - Numérotation par année : `F-2026-0001`, et la garantie associée `G-2026-0001`. Le compteur repart à 1 chaque année.
+  Le numéro peut être saisi à la création ou changé ensuite (**Changer le n°**) ; la garantie suit. Un numéro déjà pris est refusé.
+  **Paramètres → Numérotation** règle le prochain numéro de l'année, par exemple pour continuer après des factures papier.
 - Avec la TVA activée, les prix saisis sont **hors taxes** ; le taux par défaut (19 %) se règle dans Paramètres.
 - La garantie (durée en jours ou mois, limite km facultative, conditions) se choisit sur chaque facture.
 - Clients, véhicules, pièces et factures ont un bouton **Supprimer**, avec confirmation. Ce qui est déjà utilisé ailleurs

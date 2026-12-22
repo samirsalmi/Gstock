@@ -3,7 +3,8 @@ import { FolderOpen, HardDriveDownload, KeyRound, Lock, Save, ShieldOff } from "
 import { useStore } from "../lib/store";
 import { backend, errorMessage } from "../lib/backend";
 import type { Parametres, UniteGarantie } from "../lib/types";
-import { NOMBRE_INVALIDE, parseNumber, saisieInvalide } from "../lib/utils";
+import { NOMBRE_INVALIDE, parseNumber, saisieInvalide, today } from "../lib/utils";
+import { apercuNumero, prochainNumeroAnnee } from "../lib/billing";
 import { PageHeader } from "../components/Layout";
 import { Badge, Card, CardBody, CardHeader } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -97,6 +98,7 @@ export function ParametresPage() {
               <Save /> Enregistrer les paramètres
             </Button>
           </div>
+          <NumerotationCard />
           <SecuriteCard />
           <Card>
             <CardHeader title="Sauvegardes" description="Une copie est faite automatiquement à chaque démarrage (15 dernières conservées)." />
@@ -237,6 +239,52 @@ function SecuriteCard() {
             </div>
           </form>
         )}
+      </CardBody>
+    </Card>
+  );
+}
+
+function NumerotationCard() {
+  const { db, update } = useStore();
+  const toast = useToast();
+  const annee = today().slice(0, 4);
+  const [valeur, setValeur] = useState(String(prochainNumeroAnnee(db, annee)));
+  useEffect(() => setValeur(String(prochainNumeroAnnee(db, annee))), [db, annee]);
+  const n = Number(valeur.trim());
+  const valide = Number.isInteger(n) && n >= 1;
+
+  return (
+    <Card>
+      <CardHeader
+        title="Numérotation des factures"
+        description="Pour continuer après vos anciennes factures papier. Le compteur repart à 1 chaque nouvelle année."
+      />
+      <CardBody className="flex flex-col gap-3">
+        <div className="flex items-end gap-2">
+          <Field
+            label={`Prochain numéro ${annee}`}
+            error={valeur.trim() && !valide ? "Saisissez un nombre entier à partir de 1." : undefined}
+            className="flex-1"
+          >
+            <Input inputMode="numeric" value={valeur} onChange={(e) => setValeur(e.target.value)} />
+          </Field>
+          <Button
+            variant="outline"
+            disabled={!valide}
+            onClick={() => {
+              update((d) => {
+                d.parametres.compteurs[annee] = n - 1;
+              });
+              toast.success("Numérotation enregistrée.");
+            }}
+          >
+            <Save /> Enregistrer
+          </Button>
+        </div>
+        <p className="text-xs text-slate-500">
+          Prochaine facture : <span className="font-medium text-slate-700">{apercuNumero(db, today())}</span>. Un numéro déjà
+          utilisé est sauté automatiquement.
+        </p>
       </CardBody>
     </Card>
   );

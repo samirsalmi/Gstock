@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Package, Plus, Save, ShieldCheck, Trash2, Wrench } from "lucide-react";
 import { useStore } from "../lib/store";
-import { apercuNumero, calculerTotaux, creerFacture, totalLigne } from "../lib/billing";
+import { apercuNumero, calculerTotaux, creerFacture, numeroUtilise, totalLigne } from "../lib/billing";
 import { ajouterDuree, dateFr, dinars, montant } from "../lib/format";
 import type { LigneFacture, TypeLigne, UniteGarantie } from "../lib/types";
 import { lireNombre, NOMBRE_INVALIDE, parseNumber, saisieInvalide, today, uid } from "../lib/utils";
@@ -45,6 +45,8 @@ export function NouvelleFacturePage() {
     return v?.kilometrage?.toString() ?? "";
   });
   const [date, setDate] = useState(today());
+  const [numero, setNumero] = useState(""); // vide = automatique
+  const numeroPris = numero.trim() !== "" && numeroUtilise(db, numero);
   const [lignes, setLignes] = useState<LigneSaisie[]>([nouvelleLigne("service")]);
   const [remise, setRemise] = useState("");
   const [tvaActive, setTvaActive] = useState(false);
@@ -113,6 +115,7 @@ export function NouvelleFacturePage() {
   function enregistrer() {
     setError("");
     if (!clientId) return setError("Choisissez un client.");
+    if (numeroPris) return setError(`Le numéro ${numero.trim().toUpperCase()} est déjà utilisé par une autre facture.`);
     // Seules les lignes de service entièrement vides sont ignorées ; toute autre ligne doit être complète.
     const vide = (l: LigneSaisie) => l.type === "service" && !l.designation.trim() && !l.prixUnitaire.trim();
     if (lignes.every(vide)) return setError("Ajoutez au moins une ligne avec une désignation et un prix.");
@@ -138,6 +141,7 @@ export function NouvelleFacturePage() {
       const f = update((d) =>
         creerFacture(d, {
           date,
+          numero,
           clientId,
           vehiculeId: vehiculeId || null,
           kilometrage: km.trim() ? Math.round(parseNumber(km)) : null,
@@ -168,7 +172,7 @@ export function NouvelleFacturePage() {
       <button onClick={() => navigate(-1)} className="mb-3 flex cursor-pointer items-center gap-1 text-sm text-slate-500 hover:text-slate-900">
         <ArrowLeft className="size-4" /> Retour
       </button>
-      <PageHeader title="Nouvelle facture" description={`Numéro prévu : ${apercuNumero(db, date)}`} />
+      <PageHeader title="Nouvelle facture" description={`Numéro : ${numero.trim() ? numero.trim().toUpperCase() : apercuNumero(db, date)}`} />
 
       <div className="grid grid-cols-3 gap-6">
         <div className="col-span-2 flex flex-col gap-6">
@@ -225,6 +229,13 @@ export function NouvelleFacturePage() {
               </Field>
               <Field label="Date">
                 <Input type="date" value={date} onChange={(e) => setDate(e.target.value || today())} />
+              </Field>
+              <Field
+                label="N° de facture"
+                error={numeroPris ? "Ce numéro est déjà utilisé par une autre facture." : undefined}
+                hint="Laissez vide pour le numéro automatique."
+              >
+                <Input value={numero} onChange={(e) => setNumero(e.target.value)} placeholder={apercuNumero(db, date)} />
               </Field>
             </CardBody>
           </Card>

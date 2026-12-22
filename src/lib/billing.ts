@@ -17,20 +17,63 @@ export function calculerTotaux(lignes: LigneFacture[], remise: number, tvaActive
   return { sousTotal, remise: r, totalHT, montantTva, totalTTC: round2(totalHT + montantTva) };
 }
 
-/** Réserve le prochain numéro de l'année : F-2026-0001 / G-2026-0001. */
-export function prochainNumero(d: Db, date: string): { numero: string; numeroGarantie: string } {
-  const annee = date.slice(0, 4);
-  const n = (d.parametres.compteurs[annee] ?? 0) + 1;
-  d.parametres.compteurs[annee] = n;
-  const num = String(n).padStart(4, "0");
-  return { numero: `F-${annee}-${num}`, numeroGarantie: `G-${annee}-${num}` };
+/** Numéro de garantie associé : F-2026-0001 -> G-2026-0001. */
+export function numeroGarantiePour(numero: string): string {
+  return /^F-/i.test(numero) ? `G-${numero.slice(2)}` : `G-${numero}`;
 }
 
-/** Aperçu du prochain numéro sans le réserver. */
+/** Vrai si une autre facture porte déjà ce numéro (comparaison sans tenir compte des majuscules). */
+export function numeroUtilise(d: Db, numero: string, saufId?: string): boolean {
+  const n = numero.trim().toUpperCase();
+  return d.factures.some((f) => f.id !== saufId && f.numero.toUpperCase() === n);
+}
+
+function formater(annee: string, n: number): string {
+  return `F-${annee}-${String(n).padStart(4, "0")}`;
+}
+
+/** Prochain numéro libre de l'année, sans le réserver (saute les numéros déjà pris). */
 export function apercuNumero(d: Db, date: string): string {
   const annee = date.slice(0, 4);
-  const n = (d.parametres.compteurs[annee] ?? 0) + 1;
-  return `F-${annee}-${String(n).padStart(4, "0")}`;
+  let n = (d.parametres.compteurs[annee] ?? 0) + 1;
+  while (numeroUtilise(d, formater(annee, n))) n++;
+  return formater(annee, n);
+}
+
+/** Si le numéro suit le format F-AAAA-NNNN, le compteur de l'année passe au moins à NNNN. */
+function avancerCompteur(d: Db, numero: string) {
+  const m = /^F-(\d{4})-(\d+)$/i.exec(numero.trim());
+  if (!m) return;
+  const n = Number(m[2]);
+  if (n > (d.parametres.compteurs[m[1]] ?? 0)) d.parametres.compteurs[m[1]] = n;
+}
+
+/**
+ * Réserve le numéro de la facture : le numéro choisi s'il est fourni, sinon le prochain libre.
+ * Un numéro n'est jamais réutilisé ; refuse un numéro déjà pris.
+ */
+export function reserverNumero(d: Db, date: string, choisi?: string): { numero: string; numeroGarantie: string } {
+  const numero = (choisi?.trim() || apercuNumero(d, date)).toUpperCase();
+  if (numeroUtilise(d, numero)) throw new Error(`Le numéro ${numero} est déjà utilisé par une autre facture.`);
+  avancerCompteur(d, numero);
+  return { numero, numeroGarantie: numeroGarantiePour(numero) };
+}
+
+/** Change le numéro d'une facture existante (et celui de sa garantie). */
+export function changerNumero(d: Db, id: string, nouveau: string) {
+  const f = d.factures.find((x) => x.id === id);
+  if (!f) throw new Error("Facture introuvable");
+  const numero = nouveau.trim().toUpperCase();
+  if (!numero) throw new Error("Le numéro ne peut pas être vide.");
+  if (numeroUtilise(d, numero, id)) throw new Error(`Le numéro ${numero} est déjà utilisé par une autre facture.`);
+  f.numero = numero;
+  f.numeroGarantie = numeroGarantiePour(numero);
+  avancerCompteur(d, numero);
+}
+
+/** Prochain numéro de l'année tel que réglé dans Paramètres. */
+export function prochainNumeroAnnee(d: Db, annee: string): number {
+  return (d.parametres.compteurs[annee] ?? 0) + 1;
 }
 
 export function mouvement(
@@ -46,6 +89,7 @@ export function mouvement(
 }
 
 export interface NouvelleFacture {
+  numero?: string; // vide = numéro automatique
   date: string;
   clientId: string;
   vehiculeId: string | null;
@@ -64,7 +108,7 @@ export function creerFacture(d: Db, input: NouvelleFacture): Facture {
   const client = d.clients.find((c) => c.id === input.clientId);
   if (!client) throw new Error("Client introuvable");
   const vehicule = input.vehiculeId ? d.vehicules.find((v) => v.id === input.vehiculeId) ?? null : null;
-  const { numero, numeroGarantie } = prochainNumero(d, input.date);
+  const { numero, numeroGarantie } = reserverNumero(d, input.date, input.numero);
   const lignes = input.lignes
     .filter((l) => l.designation.trim() && l.quantite > 0)
     .map((l) => ({ ...l, designation: l.designation.trim() }));

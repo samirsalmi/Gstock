@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Ban, CheckCircle2, CircleDollarSign, FileText, Loader2, Printer, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, CheckCircle2, CircleDollarSign, FileText, Loader2, Pencil, Printer, ShieldCheck, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
-import { annulerFacture } from "../lib/billing";
+import { annulerFacture, changerNumero, numeroGarantiePour, numeroUtilise } from "../lib/billing";
 import { supprimerFacture } from "../lib/suppression";
 import { ajouterDuree, dateFr, dinars, entier, montant } from "../lib/format";
 import { imprimer } from "../lib/pdf";
@@ -10,7 +10,8 @@ import { errorMessage } from "../lib/backend";
 import { PageHeader } from "../components/Layout";
 import { Card, CardBody, CardHeader } from "../components/ui/card";
 import { Button } from "../components/ui/button";
-import { ConfirmDialog } from "../components/ui/dialog";
+import { ConfirmDialog, Dialog } from "../components/ui/dialog";
+import { Field, Input } from "../components/ui/input";
 import { Table, Td, Th, Tr } from "../components/ui/table";
 import { EmptyState, InfoRow } from "../components/common";
 import { useToast } from "../components/ui/toast";
@@ -23,6 +24,7 @@ export function FactureDetailPage() {
   const toast = useToast();
   const [confirm, setConfirm] = useState(false);
   const [confirmSuppr, setConfirmSuppr] = useState(false);
+  const [nouveauNumero, setNouveauNumero] = useState<string | null>(null);
   const [busy, setBusy] = useState<"" | "facture" | "garantie">("");
 
   const f = db.factures.find((x) => x.id === id);
@@ -71,6 +73,9 @@ export function FactureDetailPage() {
                 </Button>
               </>
             )}
+            <Button variant="outline" onClick={() => setNouveauNumero(f.numero)}>
+              <Pencil /> Changer le n°
+            </Button>
             <Button variant="outline" onClick={() => setConfirmSuppr(true)}>
               <Trash2 /> Supprimer
             </Button>
@@ -209,6 +214,41 @@ export function FactureDetailPage() {
           toast.success("Facture annulée.");
         }}
       />
+      <Dialog
+        open={nouveauNumero !== null}
+        onClose={() => setNouveauNumero(null)}
+        title="Changer le numéro de la facture"
+        description={`Numéro actuel : ${f.numero}`}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setNouveauNumero(null)}>
+              Annuler
+            </Button>
+            <Button
+              disabled={!nouveauNumero?.trim() || numeroUtilise(db, nouveauNumero ?? "", f.id)}
+              onClick={() => {
+                try {
+                  update((d) => changerNumero(d, f.id, nouveauNumero ?? ""));
+                  toast.success("Numéro modifié.");
+                  setNouveauNumero(null);
+                } catch (e) {
+                  toast.error(errorMessage(e));
+                }
+              }}
+            >
+              Enregistrer
+            </Button>
+          </>
+        }
+      >
+        <Field
+          label="Nouveau numéro"
+          error={nouveauNumero && numeroUtilise(db, nouveauNumero, f.id) ? "Ce numéro est déjà utilisé par une autre facture." : undefined}
+          hint={nouveauNumero?.trim() ? `La garantie prendra le numéro ${numeroGarantiePour(nouveauNumero.trim().toUpperCase())}.` : undefined}
+        >
+          <Input autoFocus value={nouveauNumero ?? ""} onChange={(e) => setNouveauNumero(e.target.value)} />
+        </Field>
+      </Dialog>
       <ConfirmDialog
         open={confirmSuppr}
         onClose={() => setConfirmSuppr(false)}
