@@ -105,8 +105,7 @@ Une sauvegarde garde le mot de passe qui était actif au moment où elle a été
   reste lisible : une facture garde le nom du client, le véhicule et chaque ligne (désignation, référence, prix) ;
   les véhicules d'un client supprimé restent enregistrés avec son nom comme ancien propriétaire ; l'historique de stock
   garde la désignation d'une pièce supprimée.
-- Supprimer une facture non annulée remet ses pièces en stock. Son numéro n'est jamais réutilisé, ce qui laisse un trou
-  dans la suite des numéros : pour une facture déjà remise au client, préférez **Annuler la facture**.
+- Supprimer une facture non annulée remet ses pièces en stock. Son numéro n'est jamais réutilisé.
 
 ### Listes (catégories, marques, modèles)
 

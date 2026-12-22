@@ -219,10 +219,6 @@ export function FactureDetailPage() {
               La facture et sa garantie disparaissent définitivement.
               {!f.annulee && f.lignes.some((l) => l.type === "piece") && " Ses pièces sont remises en stock."}
             </p>
-            <p className="mt-2">
-              Le numéro {f.numero} ne sera pas réutilisé : il manquera dans la suite des numéros. Pour une facture déjà remise au
-              client, « Annuler la facture » est préférable, car elle reste visible comme annulée.
-            </p>
           </>
         }
         confirmLabel="Supprimer définitivement"
