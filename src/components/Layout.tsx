@@ -1,15 +1,20 @@
 import { NavLink, Outlet } from "react-router-dom";
-import { Car, FileText, LayoutDashboard, ListTree, Lock, Package, Settings, Users, Wrench } from "lucide-react";
+import { BarChart3, Car, FileSignature, FileText, Hammer, LayoutDashboard, ListTree, Lock, Package, Settings, ShoppingCart, Users, Wrench } from "lucide-react";
+import { RechercheGlobale } from "./RechercheGlobale";
 import { useStore } from "../lib/store";
 import { stockBas } from "../lib/billing";
 import { cn } from "../lib/utils";
 
 const NAV = [
   { to: "/", label: "Tableau de bord", icon: LayoutDashboard, end: true },
+  { to: "/atelier", label: "Atelier", icon: Hammer },
+  { to: "/devis", label: "Devis", icon: FileSignature },
+  { to: "/factures", label: "Factures", icon: FileText },
   { to: "/clients", label: "Clients", icon: Users },
   { to: "/vehicules", label: "Véhicules", icon: Car },
   { to: "/stock", label: "Stock", icon: Package },
-  { to: "/factures", label: "Factures", icon: FileText },
+  { to: "/achats", label: "Achats", icon: ShoppingCart },
+  { to: "/rapports", label: "Rapports", icon: BarChart3 },
   { to: "/listes", label: "Listes", icon: ListTree },
   { to: "/parametres", label: "Paramètres", icon: Settings },
 ];
@@ -17,6 +22,7 @@ const NAV = [
 export function Layout() {
   const { db, info, lock } = useStore();
   const alertes = db.pieces.filter(stockBas).length;
+  const auGarage = db.interventions.filter((i) => i.statut !== "livre").length;
   const authOn = info.authEnabled;
 
   return (
@@ -48,6 +54,9 @@ export function Layout() {
             >
               <Icon className="size-4" />
               <span className="flex-1">{label}</span>
+              {to === "/atelier" && auGarage > 0 && (
+                <span className="rounded-full bg-amber-500 px-1.5 text-xs font-semibold text-slate-900" title="Véhicules au garage">{auGarage}</span>
+              )}
               {to === "/stock" && alertes > 0 && (
                 <span className="rounded-full bg-red-500 px-1.5 text-xs font-semibold text-white">{alertes}</span>
               )}
@@ -67,6 +76,9 @@ export function Layout() {
         </div>
       </aside>
       <main className="min-w-0 flex-1 overflow-y-auto">
+        <div className="sticky top-0 z-30 border-b border-slate-200 bg-slate-50/90 px-8 py-3 backdrop-blur">
+          <RechercheGlobale />
+        </div>
         <div className="w-full p-8">
           <Outlet />
         </div>

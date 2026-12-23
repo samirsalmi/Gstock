@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { resteAPayer } from "../lib/billing";
 import { useNavigate } from "react-router-dom";
 import { FilePlus2, FileText } from "lucide-react";
 import { useStore } from "../lib/store";
@@ -26,7 +27,7 @@ export function FacturesPage() {
         .filter((f) => !mois || f.date.startsWith(mois))
         .filter((f) => {
           if (statut === "payee") return !f.annulee && f.payee;
-          if (statut === "non_payee") return !f.annulee && !f.payee;
+          if (statut === "non_payee") return resteAPayer(f) > 0;
           if (statut === "annulee") return f.annulee;
           return true;
         })
@@ -52,7 +53,7 @@ export function FacturesPage() {
           <Select value={statut} onChange={(e) => setStatut(e.target.value)} className="w-44">
             <option value="">Tous les statuts</option>
             <option value="payee">Payées</option>
-            <option value="non_payee">Non payées</option>
+            <option value="non_payee">Non payées ou acompte</option>
             <option value="annulee">Annulées</option>
           </Select>
           <Input type="month" value={mois} onChange={(e) => setMois(e.target.value)} className="w-44" />
@@ -84,7 +85,7 @@ export function FacturesPage() {
                   <Td className="font-mono text-xs">{f.vehicule?.immatriculation ?? "—"}</Td>
                   <Td className="text-right font-medium">{dinars(f.totaux.totalTTC)}</Td>
                   <Td>
-                    <StatutFacture annulee={f.annulee} payee={f.payee} />
+                    <StatutFacture f={f} />
                   </Td>
                 </Tr>
               ))}

@@ -66,13 +66,26 @@ export const backend = {
     if (isTauri) return invoke("open_backups_folder");
   },
 
-  /** Enregistre le PDF dans Documents\<garage>\Factures et l'ouvre. */
-  async savePdf(fileName: string, bytes: Uint8Array): Promise<string> {
-    if (isTauri) return invoke<string>("save_pdf", { fileName, bytes: Array.from(bytes) });
-    const blob = new Blob([bytes as BlobPart], { type: "application/pdf" });
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
+  /** Enregistre un PDF ou un fichier Excel dans Documents\<garage>\<dossier> et l'ouvre. */
+  async saveDocument(dossier: "Factures" | "Devis" | "Exports", fileName: string, bytes: Uint8Array): Promise<string> {
+    if (isTauri) return invoke<string>("save_document", { dossier, fileName, bytes: Array.from(bytes) });
+    const type = fileName.endsWith(".pdf") ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+    const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type }));
+    if (type === "application/pdf") window.open(url, "_blank");
+    else Object.assign(document.createElement("a"), { href: url, download: fileName }).click();
     return fileName;
+  },
+
+  /** Copie les données vers un dossier choisi (clé USB). null si la fenêtre a été fermée. */
+  async exporterSauvegarde(): Promise<string | null> {
+    if (isTauri) return invoke<string | null>("exporter_sauvegarde");
+    throw "Disponible seulement dans l'application installée.";
+  },
+
+  /** Remplace les données par une sauvegarde choisie. null si la fenêtre a été fermée. */
+  async importerSauvegarde(): Promise<string | null> {
+    if (isTauri) return invoke<string | null>("importer_sauvegarde");
+    throw "Disponible seulement dans l'application installée.";
   },
 };
 

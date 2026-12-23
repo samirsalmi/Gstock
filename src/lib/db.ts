@@ -1,6 +1,7 @@
 // Valeurs par défaut et mise à niveau du document de données.
 
-import type { Db, Parametres } from "./types";
+import type { Db, Parametres, Prestation } from "./types";
+import { uid } from "./utils";
 import { listesParDefaut, migrerVersListes } from "./listes";
 
 export const CONDITIONS_GARANTIE_DEFAUT =
@@ -24,6 +25,9 @@ export function parametresParDefaut(): Parametres {
     conditionsGarantie: CONDITIONS_GARANTIE_DEFAUT,
     piedFacture: "Merci de votre confiance.",
     compteurs: {},
+    compteursDevis: {},
+    compteursInterventions: {},
+    validiteDevisJours: 15,
   };
 }
 
@@ -36,6 +40,11 @@ export function dbVide(): Db {
     pieces: [],
     mouvements: [],
     factures: [],
+    devis: [],
+    interventions: [],
+    prestations: prestationsParDefaut(),
+    fournisseurs: [],
+    achats: [],
     parametres: parametresParDefaut(),
   };
 }
@@ -52,9 +61,36 @@ export function normaliserDb(raw: unknown): Db {
     pieces: r.pieces ?? [],
     mouvements: r.mouvements ?? [],
     factures: r.factures ?? [],
+    devis: r.devis ?? [],
+    interventions: r.interventions ?? [],
+    prestations: r.prestations ?? prestationsParDefaut(),
+    fournisseurs: r.fournisseurs ?? [],
+    achats: r.achats ?? [],
     parametres: { ...parametresParDefaut(), ...(r.parametres ?? {}) },
   };
   // Données d'avant les listes : on les crée et on y range les marques, modèles et catégories déjà saisis.
   migrerVersListes(d, !!r.listes);
+  // Paiements : une ancienne facture marquée payée reçoit un paiement du total, à sa date.
+  for (const f of d.factures) {
+    if (f.paiements) continue;
+    f.paiements = f.payee ? [{ id: uid(), date: f.date, montant: f.totaux.totalTTC, mode: "autre", note: "Reprise" }] : [];
+  }
   return d;
+}
+
+/** Quelques prestations courantes pour démarrer ; les prix se règlent dans Listes → Prestations. */
+export function prestationsParDefaut(): Prestation[] {
+  const p = (designation: string, categorie: string): Prestation => ({ id: uid(), designation, prix: 0, categorie });
+  return [
+    p("Vidange moteur (main-d'œuvre)", "Entretien"),
+    p("Diagnostic électronique", "Diagnostic"),
+    p("Remplacement plaquettes de frein", "Freinage"),
+    p("Remplacement disques de frein", "Freinage"),
+    p("Remplacement kit de distribution", "Moteur"),
+    p("Remplacement embrayage", "Transmission"),
+    p("Géométrie / parallélisme", "Pneus"),
+    p("Montage et équilibrage pneus", "Pneus"),
+    p("Recharge climatisation", "Climatisation"),
+    p("Main-d'œuvre (heure)", "Main-d'œuvre"),
+  ];
 }

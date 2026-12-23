@@ -70,6 +70,7 @@ export interface LigneFacture {
   designation: string;
   quantite: number;
   prixUnitaire: number;
+  coutUnitaire?: number; // prix d'achat de la pièce au moment de la facture (pour la marge)
 }
 
 export type UniteGarantie = "jours" | "mois";
@@ -90,6 +91,16 @@ export interface Totaux {
   totalTTC: number;
 }
 
+export type ModePaiement = "especes" | "cheque" | "virement" | "carte" | "autre";
+
+export interface Paiement {
+  id: Id;
+  date: string; // YYYY-MM-DD
+  montant: number;
+  mode: ModePaiement;
+  note: string;
+}
+
 export interface Facture {
   id: Id;
   numero: string; // F-2026-0001
@@ -106,10 +117,95 @@ export interface Facture {
   tauxTva: number;
   remise: number;
   totaux: Totaux;
-  payee: boolean;
+  payee: boolean; // vrai quand les paiements couvrent le total (tenu à jour automatiquement)
+  paiements: Paiement[];
+  interventionId?: Id;
+  devisId?: Id;
   annulee: boolean;
   annuleeLe?: string;
   garantie: Garantie;
+  notes: string;
+  creeLe: string;
+}
+
+/** Prestation du catalogue (vidange, diagnostic…) avec son prix habituel. */
+export interface Prestation {
+  id: Id;
+  designation: string;
+  prix: number;
+  categorie: string;
+}
+
+export type StatutDevis = "en_attente" | "accepte" | "refuse";
+
+export interface Devis {
+  id: Id;
+  numero: string; // D-2026-0001
+  date: string;
+  validiteJours: number;
+  clientId: Id;
+  vehiculeId: Id | null;
+  kilometrage: number | null;
+  client: { nom: string; telephone: string; adresse: string };
+  vehicule: { immatriculation: string; marque: string; modele: string; annee: string } | null;
+  lignes: LigneFacture[];
+  tvaActive: boolean;
+  tauxTva: number;
+  remise: number;
+  totaux: Totaux;
+  statut: StatutDevis;
+  interventionId?: Id;
+  factureId?: Id;
+  notes: string;
+  creeLe: string;
+}
+
+export type StatutIntervention = "recu" | "en_cours" | "pret" | "livre";
+
+/** Travail sur un véhicule à l'atelier : on y ajoute les travaux, puis on en tire un devis ou une facture. */
+export interface Intervention {
+  id: Id;
+  numero: string; // OR-2026-0001 (ordre de réparation)
+  clientId: Id;
+  vehiculeId: Id | null;
+  client: { nom: string; telephone: string; adresse: string };
+  vehicule: { immatriculation: string; marque: string; modele: string; annee: string } | null;
+  kilometrage: number | null;
+  demande: string; // ce que le client demande
+  statut: StatutIntervention;
+  dateEntree: string;
+  dateSortie?: string;
+  lignes: LigneFacture[];
+  notes: string;
+  factureId?: Id;
+  creeLe: string;
+}
+
+export interface Fournisseur {
+  id: Id;
+  nom: string;
+  telephone: string;
+  adresse: string;
+  notes: string;
+  creeLe: string;
+}
+
+export interface LigneAchat {
+  id: Id;
+  pieceId: Id;
+  designation: string;
+  quantite: number;
+  prixUnitaire: number;
+}
+
+export interface Achat {
+  id: Id;
+  date: string;
+  fournisseurId: Id | null;
+  fournisseurNom: string; // copie figée
+  reference: string; // n° de facture du fournisseur
+  lignes: LigneAchat[];
+  total: number;
   notes: string;
   creeLe: string;
 }
@@ -127,7 +223,10 @@ export interface Parametres {
   garantieUniteDefaut: UniteGarantie;
   conditionsGarantie: string;
   piedFacture: string;
-  compteurs: Record<string, number>; // année -> dernier numéro utilisé
+  compteurs: Record<string, number>; // année -> dernier numéro de facture utilisé
+  compteursDevis: Record<string, number>;
+  compteursInterventions: Record<string, number>;
+  validiteDevisJours: number;
 }
 
 export interface MarqueVehicule {
@@ -150,6 +249,11 @@ export interface Db {
   pieces: Piece[];
   mouvements: MouvementStock[];
   factures: Facture[];
+  devis: Devis[];
+  interventions: Intervention[];
+  prestations: Prestation[];
+  fournisseurs: Fournisseur[];
+  achats: Achat[];
   parametres: Parametres;
 }
 

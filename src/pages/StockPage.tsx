@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supprimerPiece } from "../lib/suppression";
 import { History, PackagePlus, Package, Pencil, Plus, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
@@ -27,7 +28,12 @@ const LIBELLES: Record<TypeMouvement, string> = {
 export function StockPage() {
   const { db, update } = useStore();
   const toast = useToast();
-  const [q, setQ] = useState("");
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get("q") ?? "");
+  useEffect(() => {
+    const v = params.get("q");
+    if (v !== null) setQ(v);
+  }, [params]);
   const [cat, setCat] = useState("");
   const [basSeulement, setBasSeulement] = useState(false);
   const [edit, setEdit] = useState<{ open: boolean; piece: Piece | null }>({ open: false, piece: null });

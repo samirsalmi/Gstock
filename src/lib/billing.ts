@@ -1,7 +1,7 @@
 // Règles métier : totaux de facture, numérotation, stock.
 // Ces fonctions modifient un brouillon (`d`) passé par `update()` du store.
 
-import type { Db, Facture, Garantie, LigneFacture, Piece, Totaux, TypeMouvement } from "./types";
+import type { Db, Facture, Garantie, LigneFacture, ModePaiement, Paiement, Piece, Totaux, TypeMouvement } from "./types";
 import { nowIso, round2, uid } from "./utils";
 
 export function totalLigne(l: Pick<LigneFacture, "quantite" | "prixUnitaire">): number {
@@ -98,55 +98,158 @@ export interface NouvelleFacture {
   tvaActive: boolean;
   tauxTva: number;
   remise: number;
-  payee: boolean;
+  paiements: Omit<Paiement, "id">[]; // paiements reçus à la création (vide = non payée)
   garantie: Garantie;
   notes: string;
+  interventionId?: string;
+  devisId?: string;
+}
+
+/** Copies figées du client et du véhicule, gardées sur les factures, devis et interventions. */
+export function copies(d: Db, clientId: string, vehiculeId: string | null) {
+  const client = d.clients.find((c) => c.id === clientId);
+  if (!client) throw new Error("Client introuvable");
+  const vehicule = vehiculeId ? d.vehicules.find((v) => v.id === vehiculeId) ?? null : null;
+  return {
+    clientRef: client,
+    vehiculeRef: vehicule,
+    client: { nom: client.nom, telephone: client.telephone, adresse: client.adresse },
+    vehicule: vehicule
+      ? { immatriculation: vehicule.immatriculation, marque: vehicule.marque, modele: vehicule.modele, annee: vehicule.annee }
+      : null,
+  };
+}
+
+/** Lignes nettoyées ; les pièces gardent leur prix d'achat du moment (pour calculer la marge). */
+export function preparerLignes(d: Db, lignes: LigneFacture[]): LigneFacture[] {
+  return lignes
+    .filter((l) => l.designation.trim() && l.quantite > 0)
+    .map((l) => {
+      const p = l.type === "piece" && l.pieceId ? d.pieces.find((x) => x.id === l.pieceId) : undefined;
+      return { ...l, designation: l.designation.trim(), coutUnitaire: p ? p.prixAchat : l.coutUnitaire };
+    });
 }
 
 /** Crée la facture, sort les pièces du stock et met à jour le kilométrage du véhicule. */
 export function creerFacture(d: Db, input: NouvelleFacture): Facture {
-  const client = d.clients.find((c) => c.id === input.clientId);
-  if (!client) throw new Error("Client introuvable");
-  const vehicule = input.vehiculeId ? d.vehicules.find((v) => v.id === input.vehiculeId) ?? null : null;
+  const { clientRef, vehiculeRef, client, vehicule } = copies(d, input.clientId, input.vehiculeId);
   const { numero, numeroGarantie } = reserverNumero(d, input.date, input.numero);
-  const lignes = input.lignes
-    .filter((l) => l.designation.trim() && l.quantite > 0)
-    .map((l) => ({ ...l, designation: l.designation.trim() }));
+  const lignes = preparerLignes(d, input.lignes);
 
   const facture: Facture = {
     id: uid(),
     numero,
     numeroGarantie,
     date: input.date,
-    clientId: client.id,
-    vehiculeId: vehicule?.id ?? null,
+    clientId: clientRef.id,
+    vehiculeId: vehiculeRef?.id ?? null,
     kilometrage: input.kilometrage,
-    client: { nom: client.nom, telephone: client.telephone, adresse: client.adresse },
-    vehicule: vehicule
-      ? { immatriculation: vehicule.immatriculation, marque: vehicule.marque, modele: vehicule.modele, annee: vehicule.annee }
-      : null,
+    client,
+    vehicule,
     lignes,
     tvaActive: input.tvaActive,
     tauxTva: input.tauxTva,
     remise: input.remise,
     totaux: calculerTotaux(lignes, input.remise, input.tvaActive, input.tauxTva),
-    payee: input.payee,
+    payee: false,
+    paiements: input.paiements.filter((x) => x.montant > 0).map((x) => ({ ...x, id: uid() })),
+    interventionId: input.interventionId,
+    devisId: input.devisId,
     annulee: false,
     garantie: input.garantie,
     notes: input.notes.trim(),
     creeLe: nowIso(),
   };
+  majPaiement(facture);
 
   for (const l of lignes) {
     if (l.type !== "piece" || !l.pieceId) continue;
     const p = d.pieces.find((x) => x.id === l.pieceId);
     if (p) mouvement(d, p, -l.quantite, "sortie", `Facture ${numero}`, facture.id);
   }
-  if (vehicule && input.kilometrage && input.kilometrage > (vehicule.kilometrage ?? 0)) {
-    vehicule.kilometrage = input.kilometrage;
+  if (vehiculeRef && input.kilometrage && input.kilometrage > (vehiculeRef.kilometrage ?? 0)) {
+    vehiculeRef.kilometrage = input.kilometrage;
   }
   d.factures.push(facture);
+  // Liens : l'intervention et le devis d'origine pointent vers la facture.
+  if (input.interventionId) {
+    const i = d.interventions.find((x) => x.id === input.interventionId);
+    if (i) i.factureId = facture.id;
+  }
+  if (input.devisId) {
+    const dv = d.devis.find((x) => x.id === input.devisId);
+    if (dv) {
+      dv.factureId = facture.id;
+      dv.statut = "accepte";
+    }
+  }
   return facture;
+}
+
+// ---------- Paiements ----------
+
+export const MODES_PAIEMENT: Record<ModePaiement, string> = {
+  especes: "Espèces",
+  cheque: "Chèque",
+  virement: "Virement",
+  carte: "Carte",
+  autre: "Autre",
+};
+
+export function montantPaye(f: Pick<Facture, "paiements">): number {
+  return round2(f.paiements.reduce((s, p) => s + p.montant, 0));
+}
+
+export function resteAPayer(f: Pick<Facture, "paiements" | "totaux" | "annulee">): number {
+  if (f.annulee) return 0;
+  return Math.max(0, round2(f.totaux.totalTTC - montantPaye(f)));
+}
+
+/** « payée » suit les paiements : vrai dès qu'ils couvrent le total. */
+export function majPaiement(f: Facture) {
+  f.payee = f.totaux.totalTTC > 0 ? montantPaye(f) >= f.totaux.totalTTC - 0.005 : true;
+}
+
+export function ajouterPaiement(d: Db, factureId: string, p: Omit<Paiement, "id">) {
+  const f = d.factures.find((x) => x.id === factureId);
+  if (!f) throw new Error("Facture introuvable");
+  if (!(p.montant > 0)) throw new Error("Le montant doit être supérieur à 0.");
+  f.paiements.push({ ...p, id: uid() });
+  majPaiement(f);
+}
+
+export function supprimerPaiement(d: Db, factureId: string, paiementId: string) {
+  const f = d.factures.find((x) => x.id === factureId);
+  if (!f) return;
+  f.paiements = f.paiements.filter((p) => p.id !== paiementId);
+  majPaiement(f);
+}
+
+/**
+ * « Refaire » une facture : l'ancienne est supprimée (ses pièces reviennent en stock)
+ * et la nouvelle prend le même numéro, comme une facture papier réécrite.
+ */
+export function refaireFacture(d: Db, ancienneId: string, input: NouvelleFacture): Facture {
+  const ancienne = d.factures.find((x) => x.id === ancienneId);
+  if (!ancienne) throw new Error("Facture introuvable");
+  if (!ancienne.annulee) {
+    for (const l of ancienne.lignes) {
+      if (l.type !== "piece" || !l.pieceId) continue;
+      const p = d.pieces.find((x) => x.id === l.pieceId);
+      if (p) mouvement(d, p, l.quantite, "annulation", `Facture ${ancienne.numero} refaite`, ancienne.id);
+    }
+  }
+  d.factures = d.factures.filter((x) => x.id !== ancienneId);
+  const f = creerFacture(d, {
+    ...input,
+    numero: input.numero?.trim() || ancienne.numero,
+    interventionId: input.interventionId ?? ancienne.interventionId,
+    devisId: input.devisId ?? ancienne.devisId,
+  });
+  // Les liens qui pointaient vers l'ancienne facture suivent la nouvelle.
+  for (const i of d.interventions) if (i.factureId === ancienneId) i.factureId = f.id;
+  for (const dv of d.devis) if (dv.factureId === ancienneId) dv.factureId = f.id;
+  return f;
 }
 
 /** Annule une facture : les pièces reviennent en stock, le numéro reste utilisé. */

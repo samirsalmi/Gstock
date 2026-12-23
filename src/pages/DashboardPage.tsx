@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { AlertTriangle, Banknote, Car, FilePlus2, FileText, Users } from "lucide-react";
+import { NouvelleInterventionDialog } from "./AtelierPage";
+import { AlertTriangle, Banknote, FilePlus2, FileText, Hammer, Users, Wrench } from "lucide-react";
 import { useStore } from "../lib/store";
-import { stockBas } from "../lib/billing";
+import { montantPaye, resteAPayer, stockBas } from "../lib/billing";
+import type { Facture } from "../lib/types";
 import { dateFr, dinars } from "../lib/format";
 import { today } from "../lib/utils";
 import { PageHeader } from "../components/Layout";
@@ -32,8 +35,11 @@ export function DashboardPage() {
   const valides = db.factures.filter((f) => !f.annulee);
   const duMois = valides.filter((f) => f.date.startsWith(mois));
   const ca = duMois.reduce((s, f) => s + f.totaux.totalTTC, 0);
-  const impayees = valides.filter((f) => !f.payee);
+  const impayees = valides.filter((f) => resteAPayer(f) > 0);
   const alertes = db.pieces.filter(stockBas).sort((a, b) => a.quantite - b.quantite);
+  const [nouvelleIntervention, setNouvelleIntervention] = useState(false);
+  const auGarage = db.interventions.filter((i) => i.statut !== "livre");
+  const prets = auGarage.filter((i) => i.statut === "pret").length;
   const dernieres = [...db.factures].sort((a, b) => b.creeLe.localeCompare(a.creeLe) || b.numero.localeCompare(a.numero)).slice(0, 5);
 
   return (
@@ -42,9 +48,14 @@ export function DashboardPage() {
         title="Tableau de bord"
         description="Vue d'ensemble de l'atelier"
         actions={
-          <Button onClick={() => navigate("/factures/nouvelle")}>
-            <FilePlus2 /> Nouvelle facture
-          </Button>
+          <>
+            <Button variant="outline" onClick={() => navigate("/factures/nouvelle")} title="Vente au comptoir, sans passer par l'atelier">
+              <FilePlus2 /> Facture directe
+            </Button>
+            <Button onClick={() => setNouvelleIntervention(true)}>
+              <Wrench /> Nouvelle intervention
+            </Button>
+          </>
         }
       />
       <div className="mb-6 grid grid-cols-4 gap-4">
@@ -52,11 +63,13 @@ export function DashboardPage() {
         <Stat
           label="Factures non payées"
           value={String(impayees.length)}
-          sub={dinars(impayees.reduce((s, f) => s + f.totaux.totalTTC, 0))}
+          sub={`${dinars(impayees.reduce((s, f) => s + resteAPayer(f), 0))} à encaisser`}
           icon={<FileText />}
         />
-        <Stat label="Clients" value={String(db.clients.length)} icon={<Users />} />
-        <Stat label="Véhicules" value={String(db.vehicules.length)} icon={<Car />} />
+        <Link to="/atelier">
+          <Stat label="Véhicules au garage" value={String(auGarage.length)} sub={prets ? `${prets} prêt(s) à livrer` : "Voir l'atelier"} icon={<Hammer />} />
+        </Link>
+        <Stat label="Clients" value={String(db.clients.length)} sub={`${db.vehicules.length} véhicule(s)`} icon={<Users />} />
       </div>
       <div className="grid grid-cols-2 gap-6">
         <Card>
@@ -128,7 +141,7 @@ export function DashboardPage() {
                     <Td>{f.client.nom}</Td>
                     <Td className="text-right font-medium">{dinars(f.totaux.totalTTC)}</Td>
                     <Td>
-                      <StatutFacture annulee={f.annulee} payee={f.payee} />
+                      <StatutFacture f={f} />
                     </Td>
                   </Tr>
                 ))}
@@ -137,11 +150,13 @@ export function DashboardPage() {
           )}
         </Card>
       </div>
+      <NouvelleInterventionDialog open={nouvelleIntervention} onClose={() => setNouvelleIntervention(false)} onCreated={(id) => navigate(`/atelier/${id}`)} />
     </>
   );
 }
 
-export function StatutFacture({ annulee, payee }: { annulee: boolean; payee: boolean }) {
-  if (annulee) return <Badge tone="gray">Annulée</Badge>;
-  return payee ? <Badge tone="green">Payée</Badge> : <Badge tone="amber">Non payée</Badge>;
+export function StatutFacture({ f }: { f: Pick<Facture, "annulee" | "payee" | "paiements" | "totaux"> }) {
+  if (f.annulee) return <Badge tone="gray">Annulée</Badge>;
+  if (f.payee) return <Badge tone="green">Payée</Badge>;
+  return montantPaye(f) > 0 ? <Badge tone="blue">Acompte</Badge> : <Badge tone="amber">Non payée</Badge>;
 }

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { supprimerVehicule } from "../lib/suppression";
 import { MarqueLogo } from "../components/MarqueLogo";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Car, FilePlus2, History, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Car, FilePlus2, Wrench, History, Pencil, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { dateFr, dinars, entier } from "../lib/format";
 import { PageHeader } from "../components/Layout";
@@ -13,6 +13,7 @@ import { EmptyState, InfoRow } from "../components/common";
 import { VehiculeDialog } from "../components/forms";
 import { useToast } from "../components/ui/toast";
 import { StatutFacture } from "./DashboardPage";
+import { NouvelleInterventionDialog } from "./AtelierPage";
 
 export function VehiculeDetailPage() {
   const { id } = useParams();
@@ -20,6 +21,7 @@ export function VehiculeDetailPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [edit, setEdit] = useState(false);
+  const [nouvelleIntervention, setNouvelleIntervention] = useState(false);
   const [confirm, setConfirm] = useState(false);
 
   const v = db.vehicules.find((x) => x.id === id);
@@ -51,11 +53,15 @@ export function VehiculeDetailPage() {
               <Trash2 /> Supprimer
             </Button>
             <Button
+              variant="outline"
               onClick={() => navigate(`/factures/nouvelle?client=${v.clientId}&vehicule=${v.id}`)}
               disabled={!client}
               title={client ? undefined : "Ce véhicule n'a plus de propriétaire : choisissez-en un avec Modifier."}
             >
               <FilePlus2 /> Nouvelle facture
+            </Button>
+            <Button onClick={() => setNouvelleIntervention(true)} disabled={!client}>
+              <Wrench /> Nouvelle intervention
             </Button>
           </>
         }
@@ -97,7 +103,7 @@ export function VehiculeDetailPage() {
                       <span className="font-medium text-slate-900">{dateFr(f.date)}</span>
                       <span className="text-sm text-slate-500">{f.numero}</span>
                       {f.kilometrage !== null && <span className="text-sm text-slate-500">· {entier(f.kilometrage)} km</span>}
-                      <StatutFacture annulee={f.annulee} payee={f.payee} />
+                      <StatutFacture f={f} />
                     </div>
                     <span className="font-medium">{dinars(f.totaux.totalTTC)}</span>
                   </div>
@@ -122,6 +128,7 @@ export function VehiculeDetailPage() {
         destructive
         onConfirm={supprimer}
       />
+      <NouvelleInterventionDialog open={nouvelleIntervention} onClose={() => setNouvelleIntervention(false)} onCreated={(id) => navigate(`/atelier/${id}`)} clientIdInitial={v.clientId || undefined} vehiculeIdInitial={v.id} />
     </>
   );
 }

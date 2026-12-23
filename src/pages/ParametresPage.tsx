@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FolderOpen, HardDriveDownload, KeyRound, Lock, Save, ShieldOff } from "lucide-react";
+import { FolderOpen, HardDriveDownload, HardDriveUpload, KeyRound, Lock, Save, ShieldOff, Usb } from "lucide-react";
+import { ConfirmDialog } from "../components/ui/dialog";
 import { useStore } from "../lib/store";
 import { backend, errorMessage } from "../lib/backend";
 import type { Parametres, UniteGarantie } from "../lib/types";
@@ -29,6 +30,7 @@ export function ParametresPage() {
         ...form,
         tauxTvaDefaut: parseNumber(String(form.tauxTvaDefaut)),
         garantieDureeDefaut: Math.round(parseNumber(String(form.garantieDureeDefaut))),
+        validiteDevisJours: Math.max(1, Math.round(parseNumber(String(form.validiteDevisJours)))),
         compteurs: d.parametres.compteurs, // jamais modifié ici
       };
     });
@@ -74,7 +76,7 @@ export function ParametresPage() {
 
         <div className="flex flex-col gap-6">
           <Card>
-            <CardHeader title="Factures et garanties" description="Valeurs proposées sur chaque nouvelle facture." />
+            <CardHeader title="Factures, devis et garanties" description="Valeurs proposées sur chaque nouveau document." />
             <CardBody className="grid grid-cols-3 gap-4">
               <Field label="Taux de TVA (%)">
                 <Input inputMode="decimal" value={String(form.tauxTvaDefaut)} onChange={set("tauxTvaDefaut")} />
@@ -88,6 +90,9 @@ export function ParametresPage() {
                   <option value="mois">Mois</option>
                 </Select>
               </Field>
+              <Field label="Validité des devis (jours)">
+                <Input inputMode="numeric" value={String(form.validiteDevisJours)} onChange={set("validiteDevisJours")} />
+              </Field>
               <Field label="Conditions de garantie" className="col-span-3">
                 <Textarea value={form.conditionsGarantie} onChange={set("conditionsGarantie")} className="min-h-28" />
               </Field>
@@ -100,30 +105,7 @@ export function ParametresPage() {
           </div>
           <NumerotationCard />
           <SecuriteCard />
-          <Card>
-            <CardHeader title="Sauvegardes" description="Une copie est faite automatiquement à chaque démarrage (15 dernières conservées)." />
-            <CardBody className="flex flex-wrap gap-2">
-              <Button
-                variant="outline"
-                onClick={async () => {
-                  try {
-                    const p = await backend.backupNow();
-                    toast.success(`Sauvegarde créée : ${p}`);
-                  } catch (e) {
-                    toast.error(errorMessage(e));
-                  }
-                }}
-              >
-                <HardDriveDownload /> Sauvegarder maintenant
-              </Button>
-              <Button variant="outline" onClick={() => backend.openBackupsFolder().catch((e) => toast.error(errorMessage(e)))}>
-                <FolderOpen /> Ouvrir le dossier
-              </Button>
-              <p className="mt-2 w-full text-xs text-slate-500">
-                Données : <span className="font-mono">{info.dataDir}</span>
-              </p>
-            </CardBody>
-          </Card>
+          <SauvegardesCard />
         </div>
       </div>
     </>
@@ -286,6 +268,85 @@ function NumerotationCard() {
           utilisé est sauté automatiquement.
         </p>
       </CardBody>
+    </Card>
+  );
+}
+
+function SauvegardesCard() {
+  const { info } = useStore();
+  const toast = useToast();
+  const [confirmer, setConfirmer] = useState(false);
+
+  async function copierUsb() {
+    try {
+      const p = await backend.exporterSauvegarde();
+      if (p) toast.success(`Sauvegarde copiée : ${p}`);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
+
+  async function restaurer() {
+    try {
+      const p = await backend.importerSauvegarde();
+      if (!p) return;
+      toast.success("Sauvegarde restaurée. L'application redémarre.");
+      setTimeout(() => window.location.reload(), 800);
+    } catch (e) {
+      toast.error(errorMessage(e));
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader title="Sauvegardes" description="Une copie est faite automatiquement à chaque démarrage (15 dernières conservées)." />
+      <CardBody className="flex flex-col gap-4">
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={copierUsb}>
+            <Usb /> Copier sur une clé USB
+          </Button>
+          <Button variant="outline" onClick={() => setConfirmer(true)}>
+            <HardDriveUpload /> Restaurer une sauvegarde
+          </Button>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              try {
+                const p = await backend.backupNow();
+                toast.success(`Sauvegarde créée : ${p}`);
+              } catch (e) {
+                toast.error(errorMessage(e));
+              }
+            }}
+          >
+            <HardDriveDownload /> Sauvegarde sur ce PC
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => backend.openBackupsFolder().catch((e) => toast.error(errorMessage(e)))}>
+            <FolderOpen /> Ouvrir le dossier des sauvegardes
+          </Button>
+        </div>
+        <p className="text-xs text-slate-500">
+          Données : <span className="font-mono">{info.dataDir}</span>
+        </p>
+      </CardBody>
+      <ConfirmDialog
+        open={confirmer}
+        onClose={() => setConfirmer(false)}
+        title="Restaurer une sauvegarde ?"
+        message={
+          <>
+            <p>Les données actuelles seront remplacées par celles de la sauvegarde choisie.</p>
+            <p className="mt-2">
+              Avant cela, une copie des données actuelles est faite dans le dossier des sauvegardes. Si la sauvegarde a un mot de passe, il sera demandé au redémarrage.
+            </p>
+          </>
+        }
+        confirmLabel="Choisir le fichier"
+        onConfirm={() => void restaurer()}
+      />
     </Card>
   );
 }

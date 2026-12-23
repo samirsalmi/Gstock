@@ -16,10 +16,16 @@ import { VehiculesPage } from "./pages/VehiculesPage";
 import { VehiculeDetailPage } from "./pages/VehiculeDetailPage";
 import { StockPage } from "./pages/StockPage";
 import { FacturesPage } from "./pages/FacturesPage";
-import { NouvelleFacturePage } from "./pages/NouvelleFacturePage";
+import { DocumentFormPage } from "./pages/DocumentFormPage";
 import { FactureDetailPage } from "./pages/FactureDetailPage";
 import { ParametresPage } from "./pages/ParametresPage";
 import { ListesPage } from "./pages/ListesPage";
+import { AtelierPage } from "./pages/AtelierPage";
+import { InterventionPage } from "./pages/InterventionPage";
+import { DevisPage } from "./pages/DevisPage";
+import { DevisDetailPage } from "./pages/DevisDetailPage";
+import { AchatsPage } from "./pages/AchatsPage";
+import { RapportsPage } from "./pages/RapportsPage";
 
 type Phase =
   | { kind: "loading" }
@@ -35,7 +41,7 @@ export default function App() {
     const raw = JSON.parse(json);
     const db = raw === null ? dbVide() : normaliserDb(raw);
     // Premier démarrage, ou données d'une version sans listes : on enregistre la version mise à niveau.
-    if (raw === null || !raw.listes) await backend.save(JSON.stringify(db));
+    if (raw === null || !raw.listes || !raw.interventions) await backend.save(JSON.stringify(db));
     setPhase({ kind: "ready", info: { ...info, unlocked: true }, db });
   }, []);
 
@@ -83,13 +89,21 @@ export default function App() {
         <Routes>
           <Route element={<Layout />}>
             <Route index element={<DashboardPage />} />
+            <Route path="atelier" element={<AtelierPage />} />
+            <Route path="atelier/:id" element={<InterventionPage />} />
+            <Route path="devis" element={<DevisPage />} />
+            <Route path="devis/:id" element={<DevisDetailPage />} />
+            <Route path="achats" element={<AchatsPage />} />
+            <Route path="rapports" element={<RapportsPage />} />
             <Route path="clients" element={<ClientsPage />} />
             <Route path="clients/:id" element={<ClientDetailPage />} />
             <Route path="vehicules" element={<VehiculesPage />} />
             <Route path="vehicules/:id" element={<VehiculeDetailPage />} />
             <Route path="stock" element={<StockPage />} />
             <Route path="factures" element={<FacturesPage />} />
-            <Route path="factures/nouvelle" element={<NouvelleFacturePage />} />
+            <Route path="factures/nouvelle" element={<DocumentFormPage key="facture" mode="facture" />} />
+            <Route path="devis/nouveau" element={<DocumentFormPage key="devis" mode="devis" />} />
+            <Route path="devis/:id/modifier" element={<DocumentFormPage key="devis-edit" mode="devis" />} />
             <Route path="factures/:id" element={<FactureDetailPage />} />
             <Route path="listes" element={<ListesPage />} />
             <Route path="parametres" element={<ParametresPage />} />

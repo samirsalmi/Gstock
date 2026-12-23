@@ -18,7 +18,13 @@ import {
   type TypeListe,
 } from "../lib/listes";
 import { errorMessage } from "../lib/backend";
-import type { Db } from "../lib/types";
+import type { Db, Prestation } from "../lib/types";
+import { dinars } from "../lib/format";
+import { NOMBRE_INVALIDE, parseNumber, saisieInvalide, uid, matches } from "../lib/utils";
+import { Table, Td, Th, Tr } from "../components/ui/table";
+import { Combobox } from "../components/ui/combobox";
+import { ConfirmDialog } from "../components/ui/dialog";
+import { SearchInput } from "../components/common";
 import { cn } from "../lib/utils";
 import { PageHeader } from "../components/Layout";
 import { Card, CardHeader } from "../components/ui/card";
@@ -27,16 +33,17 @@ import { Dialog } from "../components/ui/dialog";
 import { Field, Input, Select } from "../components/ui/input";
 import { useToast } from "../components/ui/toast";
 
-type Onglet = "categories" | "marquesPieces" | "vehicules";
+type Onglet = "prestations" | "categories" | "marquesPieces" | "vehicules";
 
 const ONGLETS: { id: Onglet; label: string }[] = [
+  { id: "prestations", label: "Prestations et tarifs" },
   { id: "categories", label: "Catégories" },
   { id: "marquesPieces", label: "Marques de pièces" },
   { id: "vehicules", label: "Marques et modèles de véhicules" },
 ];
 
 export function ListesPage() {
-  const [onglet, setOnglet] = useState<Onglet>("categories");
+  const [onglet, setOnglet] = useState<Onglet>("prestations");
   return (
     <>
       <PageHeader
@@ -57,6 +64,7 @@ export function ListesPage() {
           </button>
         ))}
       </div>
+      {onglet === "prestations" && <PrestationsEditor />}
       {onglet === "categories" && <ListeEditor type="categories" titre="Catégories de pièces" />}
       {onglet === "marquesPieces" && <ListeEditor type="marquesPieces" titre="Marques de pièces" />}
       {onglet === "vehicules" && <OngletVehicules />}
@@ -298,6 +306,131 @@ function ListeEditor({
           </Field>
         </div>
       </Dialog>
+    </Card>
+  );
+}
+
+/** Catalogue des prestations : choisies dans une facture, un devis ou une intervention, elles prennent leur prix. */
+function PrestationsEditor() {
+  const { db, update } = useStore();
+  const toast = useToast();
+  const [q, setQ] = useState("");
+  const [edit, setEdit] = useState<{ id: string | null; designation: string; prix: string; categorie: string } | null>(null);
+  const [suppr, setSuppr] = useState<Prestation | null>(null);
+  const [err, setErr] = useState("");
+  const categories = [...new Set(db.prestations.map((p) => p.categorie).filter(Boolean))];
+  const rows = db.prestations
+    .filter((p) => matches(q, p.designation, p.categorie))
+    .sort((a, b) => a.categorie.localeCompare(b.categorie, "fr") || a.designation.localeCompare(b.designation, "fr"));
+
+  function enregistrer() {
+    if (!edit) return;
+    setErr("");
+    if (!edit.designation.trim()) return setErr("La désignation est obligatoire.");
+    if (saisieInvalide(edit.prix)) return setErr(`Prix. ${NOMBRE_INVALIDE}`);
+    if (db.prestations.some((p) => p.id !== edit.id && memeNom(p.designation, edit.designation))) return setErr("Cette prestation existe déjà.");
+    update((d) => {
+      const data = { designation: edit.designation.trim(), prix: parseNumber(edit.prix), categorie: edit.categorie.trim() };
+      if (edit.id) Object.assign(d.prestations.find((p) => p.id === edit.id)!, data);
+      else d.prestations.push({ id: uid(), ...data });
+    });
+    toast.success(edit.id ? "Prestation modifiée." : "Prestation ajoutée.");
+    setEdit(null);
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title="Prestations et tarifs"
+        description="Proposées pendant la saisie d'un service ; leur prix se remplit tout seul et reste modifiable."
+        actions={
+          <Button onClick={() => setEdit({ id: null, designation: "", prix: "", categorie: "" })}>
+            <Plus /> Nouvelle prestation
+          </Button>
+        }
+      />
+      <div className="border-b border-slate-100 p-4">
+        <SearchInput value={q} onChange={setQ} placeholder="Rechercher une prestation…" />
+      </div>
+      <Table>
+        <thead>
+          <tr>
+            <Th>Prestation</Th>
+            <Th>Catégorie</Th>
+            <Th className="text-right">Prix habituel</Th>
+            <Th className="w-24" />
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <Tr key={p.id}>
+              <Td className="font-medium text-slate-900">{p.designation}</Td>
+              <Td>{p.categorie}</Td>
+              <Td className="text-right">{p.prix > 0 ? dinars(p.prix) : <span className="text-slate-400">à définir</span>}</Td>
+              <Td>
+                <div className="flex justify-end gap-1">
+                  <Button size="icon" variant="ghost" title="Modifier" onClick={() => setEdit({ id: p.id, designation: p.designation, prix: p.prix ? String(p.prix) : "", categorie: p.categorie })}>
+                    <Pencil />
+                  </Button>
+                  <Button size="icon" variant="ghost" title="Supprimer" onClick={() => setSuppr(p)}>
+                    <Trash2 />
+                  </Button>
+                </div>
+              </Td>
+            </Tr>
+          ))}
+        </tbody>
+      </Table>
+      <Dialog
+        open={!!edit}
+        onClose={() => setEdit(null)}
+        title={edit?.id ? "Modifier la prestation" : "Nouvelle prestation"}
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setEdit(null)}>
+              Annuler
+            </Button>
+            <Button onClick={enregistrer}>Enregistrer</Button>
+          </>
+        }
+      >
+        {edit && (
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              enregistrer();
+            }}
+          >
+            <Field label="Désignation">
+              <Input autoFocus value={edit.designation} onChange={(e) => setEdit({ ...edit, designation: e.target.value })} />
+            </Field>
+            <Field label="Prix habituel (DA)">
+              <Input inputMode="decimal" value={edit.prix} onChange={(e) => setEdit({ ...edit, prix: e.target.value })} />
+            </Field>
+            <Field label="Catégorie">
+              <Combobox value={edit.categorie} onChange={(v) => setEdit({ ...edit, categorie: v })} options={categories} placeholder="Entretien, Freinage…" />
+            </Field>
+            {err && <p className="text-sm text-red-600">{err}</p>}
+            <button type="submit" className="hidden" />
+          </form>
+        )}
+      </Dialog>
+      <ConfirmDialog
+        open={!!suppr}
+        onClose={() => setSuppr(null)}
+        title="Supprimer cette prestation ?"
+        message={suppr && `${suppr.designation} ne sera plus proposée. Les factures et devis déjà faits ne changent pas.`}
+        confirmLabel="Supprimer"
+        destructive
+        onConfirm={() => {
+          if (!suppr) return;
+          update((d) => {
+            d.prestations = d.prestations.filter((p) => p.id !== suppr.id);
+          });
+          toast.success("Prestation supprimée.");
+        }}
+      />
     </Card>
   );
 }

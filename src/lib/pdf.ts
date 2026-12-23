@@ -2,7 +2,8 @@
 
 import { GState, jsPDF } from "jspdf";
 import { autoTable } from "jspdf-autotable";
-import type { Facture, Parametres } from "./types";
+import type { Devis, Facture, Parametres } from "./types";
+import { montantPaye, resteAPayer } from "./billing";
 import { ajouterDuree, dateFr, dinars, dinarsEnLettres, entier, montant } from "./format";
 import { backend } from "./backend";
 
@@ -56,7 +57,7 @@ function entete(doc: Doc, shopName: string, p: Parametres, titre: string, numero
 }
 
 /** Deux encadrés côte à côte : client et véhicule. */
-function blocsClientVehicule(doc: Doc, f: Facture, y: number): number {
+function blocsClientVehicule(doc: Doc, f: Pick<Facture, "client" | "vehicule" | "kilometrage">, y: number): number {
   const larg = (W - 2 * M - 6) / 2;
   const h = 26;
   doc.setDrawColor(203, 213, 225);
@@ -137,8 +138,19 @@ function place(doc: Doc, y: number, hauteur: number): number {
 }
 
 export function facturePdf(f: Facture, shopName: string, p: Parametres): jsPDF {
+  return documentPdf("facture", f, shopName, p);
+}
+
+export function devisPdf(dv: Devis, shopName: string, p: Parametres): jsPDF {
+  return documentPdf("devis", dv, shopName, p);
+}
+
+/** Facture ou devis : même mise en page, mentions différentes. */
+function documentPdf(kind: "facture" | "devis", f: Facture | Devis, shopName: string, p: Parametres): jsPDF {
+  const fac = kind === "facture" ? (f as Facture) : null;
+  const dv = kind === "devis" ? (f as Devis) : null;
   const doc: Doc = new jsPDF({ unit: "mm", format: "a4" });
-  let y = entete(doc, shopName, p, "FACTURE", f.numero, f.date);
+  let y = entete(doc, shopName, p, kind === "facture" ? "FACTURE" : "DEVIS", f.numero, f.date);
   y = blocsClientVehicule(doc, f, y);
 
   autoTable(doc, {
@@ -190,7 +202,7 @@ export function facturePdf(f: Facture, shopName: string, p: Parametres): jsPDF {
   doc.setFont("helvetica", "bold");
   doc.setFontSize(11);
   doc.setTextColor(...BLEU);
-  doc.text(f.tvaActive ? "TOTAL TTC" : "TOTAL À PAYER", xL, y + 1.5);
+  doc.text(f.tvaActive ? "TOTAL TTC" : fac ? "TOTAL À PAYER" : "TOTAL", xL, y + 1.5);
   doc.text(dinars(t.totalTTC), W - M, y + 1.5, { align: "right" });
   y += 12;
 
@@ -199,7 +211,7 @@ export function facturePdf(f: Facture, shopName: string, p: Parametres): jsPDF {
   doc.setFontSize(9.5);
   doc.setTextColor(...NOIR);
   const lettres = doc.splitTextToSize(
-    `Arrêtée la présente facture à la somme de : ${dinarsEnLettres(t.totalTTC)}.`,
+    `${fac ? "Arrêtée la présente facture" : "Arrêté le présent devis"} à la somme de : ${dinarsEnLettres(t.totalTTC)}.`,
     W - 2 * M,
   ) as string[];
   y = place(doc, y, lettres.length * 5 + 40);
@@ -207,8 +219,22 @@ export function facturePdf(f: Facture, shopName: string, p: Parametres): jsPDF {
   y += lettres.length * 5 + 3;
 
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(...(f.annulee ? [220, 38, 38] as [number, number, number] : f.payee ? [4, 120, 87] as [number, number, number] : [180, 83, 9] as [number, number, number]));
-  doc.text(f.annulee ? "FACTURE ANNULÉE" : f.payee ? "Payée" : "Non payée", M, y);
+  if (fac) {
+    const paye = montantPaye(fac);
+    const couleur: [number, number, number] = fac.annulee ? [220, 38, 38] : fac.payee ? [4, 120, 87] : [180, 83, 9];
+    doc.setTextColor(...couleur);
+    const statut = fac.annulee
+      ? "FACTURE ANNULÉE"
+      : fac.payee
+        ? "Payée"
+        : paye > 0
+          ? `Acompte reçu : ${dinars(paye)}   —   Reste à payer : ${dinars(resteAPayer(fac))}`
+          : "Non payée";
+    doc.text(statut, M, y);
+  } else if (dv) {
+    doc.setTextColor(...NOIR);
+    doc.text(`Devis valable ${dv.validiteJours} jours, jusqu'au ${dateFr(ajouterDuree(dv.date, dv.validiteJours, "jours"))}.`, M, y);
+  }
   y += 6;
 
   if (f.notes) {
@@ -219,22 +245,26 @@ export function facturePdf(f: Facture, shopName: string, p: Parametres): jsPDF {
     doc.text(n, M, y);
     y += n.length * 4.5 + 3;
   }
-  if (f.garantie.active) {
+  if (fac?.garantie.active) {
     doc.setFont("helvetica", "normal");
     doc.setTextColor(...GRIS);
-    doc.text(`Garantie : voir certificat ${f.numeroGarantie}.`, M, y);
+    doc.text(`Garantie : voir certificat ${fac.numeroGarantie}.`, M, y);
     y += 6;
   }
 
-  // Cachet et signature
+  // Cachet et signature (et accord du client sur un devis)
   y = place(doc, y + 2, 32);
   doc.setDrawColor(203, 213, 225);
-  doc.roundedRect(W - M - 70, y, 70, 28, 2, 2);
   doc.setFontSize(8);
   doc.setTextColor(...GRIS);
+  if (dv) {
+    doc.roundedRect(M, y, 70, 28, 2, 2);
+    doc.text("Bon pour accord, signature du client", M + 4, y + 5);
+  }
+  doc.roundedRect(W - M - 70, y, 70, 28, 2, 2);
   doc.text("Cachet et signature", W - M - 66, y + 5);
 
-  if (f.annulee) {
+  if (fac?.annulee) {
     mentionAnnulee(doc);
   }
 
@@ -354,5 +384,11 @@ export async function imprimer(type: "facture" | "garantie", f: Facture, shopNam
   const doc = type === "facture" ? facturePdf(f, shopName, p) : garantiePdf(f, shopName, p);
   const bytes = new Uint8Array(doc.output("arraybuffer"));
   const nom = type === "facture" ? `${f.numero}.pdf` : `${f.numeroGarantie}.pdf`;
-  return backend.savePdf(nom, bytes);
+  return backend.saveDocument("Factures", nom, bytes);
+}
+
+/** Génère, enregistre dans Documents\<garage>\Devis et ouvre le PDF du devis. */
+export async function imprimerDevis(dv: Devis, shopName: string, p: Parametres): Promise<string> {
+  const bytes = new Uint8Array(devisPdf(dv, shopName, p).output("arraybuffer"));
+  return backend.saveDocument("Devis", `${dv.numero}.pdf`, bytes);
 }

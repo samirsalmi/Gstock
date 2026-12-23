@@ -1,8 +1,11 @@
 import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Ban, CheckCircle2, CircleDollarSign, FileText, Loader2, Pencil, Printer, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowLeft, Ban, FilePen, FileText, Loader2, Pencil, Plus, Printer, ShieldCheck, Trash2, Wallet, X } from "lucide-react";
 import { useStore } from "../lib/store";
-import { annulerFacture, changerNumero, numeroGarantiePour, numeroUtilise } from "../lib/billing";
+import { ajouterPaiement, annulerFacture, changerNumero, MODES_PAIEMENT, montantPaye, numeroGarantiePour, numeroUtilise, resteAPayer, supprimerPaiement } from "../lib/billing";
+import type { ModePaiement } from "../lib/types";
+import { NOMBRE_INVALIDE, parseNumber, saisieInvalide, today } from "../lib/utils";
+import { Select } from "../components/ui/input";
 import { supprimerFacture } from "../lib/suppression";
 import { ajouterDuree, dateFr, dinars, entier, montant } from "../lib/format";
 import { imprimer } from "../lib/pdf";
@@ -56,17 +59,8 @@ export function FactureDetailPage() {
           <>
             {!f.annulee && (
               <>
-                <Button
-                  variant="outline"
-                  onClick={() =>
-                    update((d) => {
-                      const x = d.factures.find((y) => y.id === f.id)!;
-                      x.payee = !x.payee;
-                    })
-                  }
-                >
-                  {f.payee ? <CircleDollarSign /> : <CheckCircle2 />}
-                  {f.payee ? "Marquer non payée" : "Marquer payée"}
+                <Button variant="outline" onClick={() => navigate(`/factures/nouvelle?refaire=${f.id}`)} title="Corriger la facture en gardant son numéro">
+                  <FilePen /> Refaire
                 </Button>
                 <Button variant="outline" onClick={() => setConfirm(true)}>
                   <Ban /> Annuler la facture
@@ -98,7 +92,7 @@ export function FactureDetailPage() {
       <div className="grid grid-cols-3 gap-6">
         <div className="col-span-2 flex flex-col gap-6">
           <Card>
-            <CardHeader title="Détail" actions={<StatutFacture annulee={f.annulee} payee={f.payee} />} />
+            <CardHeader title="Détail" actions={<StatutFacture f={f} />} />
             <Table>
               <thead>
                 <tr>
@@ -200,6 +194,7 @@ export function FactureDetailPage() {
               )}
             </CardBody>
           </Card>
+          <PaiementsCard factureId={f.id} />
         </div>
       </div>
       <ConfirmDialog
@@ -279,5 +274,105 @@ function Row({ label, value }: { label: string; value: string }) {
       <span>{label}</span>
       <span>{value}</span>
     </div>
+  );
+}
+
+function PaiementsCard({ factureId }: { factureId: string }) {
+  const { db, update } = useStore();
+  const toast = useToast();
+  const f = db.factures.find((x) => x.id === factureId)!;
+  const reste = resteAPayer(f);
+  const [ouvert, setOuvert] = useState(false);
+  const [mnt, setMnt] = useState("");
+  const [mode, setMode] = useState<ModePaiement>("especes");
+  const [date, setDate] = useState(today());
+  const [err, setErr] = useState("");
+
+  function ajouter() {
+    if (saisieInvalide(mnt) || parseNumber(mnt) <= 0) return setErr(NOMBRE_INVALIDE);
+    try {
+      update((d) => ajouterPaiement(d, factureId, { date, montant: parseNumber(mnt), mode, note: "" }));
+      toast.success("Paiement enregistré.");
+      setOuvert(false);
+    } catch (e) {
+      setErr(errorMessage(e));
+    }
+  }
+
+  return (
+    <Card>
+      <CardHeader
+        title={
+          <span className="flex items-center gap-2">
+            <Wallet className="size-4 text-blue-700" /> Paiements
+          </span>
+        }
+        actions={
+          !f.annulee &&
+          reste > 0 &&
+          !ouvert && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                setMnt(String(reste));
+                setDate(today());
+                setErr("");
+                setOuvert(true);
+              }}
+            >
+              <Plus /> Ajouter
+            </Button>
+          )
+        }
+      />
+      <CardBody className="py-2">
+        {f.paiements.length === 0 && <p className="py-2 text-sm text-slate-500">Aucun paiement reçu.</p>}
+        {f.paiements.map((p) => (
+          <div key={p.id} className="flex items-center gap-2 border-b border-slate-100 py-2 text-sm last:border-0">
+            <span className="w-20 text-slate-500">{dateFr(p.date)}</span>
+            <span className="flex-1 text-slate-600">
+              {MODES_PAIEMENT[p.mode]}
+              {p.note && <span className="text-slate-400"> · {p.note}</span>}
+            </span>
+            <span className="font-medium">{dinars(p.montant)}</span>
+            <Button size="icon" variant="ghost" title="Retirer ce paiement" onClick={() => update((d) => supprimerPaiement(d, factureId, p.id))}>
+              <X />
+            </Button>
+          </div>
+        ))}
+        <InfoRow label="Payé" value={dinars(montantPaye(f))} />
+        <InfoRow label="Reste à payer" value={<span className={reste > 0 ? "text-amber-700" : "text-emerald-700"}>{dinars(reste)}</span>} />
+        {ouvert && (
+          <div className="mt-3 grid gap-3 rounded-lg border border-slate-200 p-3">
+            <Field label="Montant (DA)" error={err}>
+              <Input autoFocus inputMode="decimal" value={mnt} onChange={(e) => setMnt(e.target.value)} />
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Mode">
+                <Select value={mode} onChange={(e) => setMode(e.target.value as ModePaiement)}>
+                  {Object.entries(MODES_PAIEMENT).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Date">
+                <Input type="date" value={date} onChange={(e) => setDate(e.target.value || today())} />
+              </Field>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button size="sm" variant="outline" onClick={() => setOuvert(false)}>
+                Annuler
+              </Button>
+              <Button size="sm" onClick={ajouter}>
+                Enregistrer
+              </Button>
+            </div>
+          </div>
+        )}
+      </CardBody>
+    </Card>
   );
 }

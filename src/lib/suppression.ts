@@ -2,7 +2,8 @@
 // texte de ce qu'elle utilisait, pour que rien ne s'affiche vide :
 // - les factures gardent déjà le nom du client, le véhicule et chaque ligne (désignation, référence, prix) ;
 // - un véhicule dont le client est supprimé garde le nom de l'ancien propriétaire ;
-// - les mouvements de stock d'une pièce supprimée gardent sa désignation.
+// - les mouvements de stock d'une pièce supprimée gardent sa désignation ;
+// - interventions, devis et achats gardent leurs propres copies (client, véhicule, fournisseur, lignes).
 
 import type { Db } from "./types";
 import { mouvement } from "./billing";
@@ -43,5 +44,8 @@ export function supprimerFacture(d: Db, id: string) {
       if (p) mouvement(d, p, l.quantite, "annulation", `Suppression facture ${f.numero}`, f.id);
     }
   }
+  // L'intervention et le devis d'origine redeviennent « sans facture » : on peut refaire la facture depuis eux.
+  for (const i of d.interventions) if (i.factureId === id) delete i.factureId;
+  for (const dv of d.devis) if (dv.factureId === id) delete dv.factureId;
   d.factures = d.factures.filter((x) => x.id !== id);
 }

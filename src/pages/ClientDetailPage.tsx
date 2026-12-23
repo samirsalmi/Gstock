@@ -1,8 +1,9 @@
 import { useState } from "react";
+import { resteAPayer } from "../lib/billing";
 import { supprimerClient } from "../lib/suppression";
 import { MarqueLogo } from "../components/MarqueLogo";
 import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, Car, FilePlus2, FileText, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Car, FilePlus2, Wrench, FileText, Pencil, Plus, Trash2 } from "lucide-react";
 import { useStore } from "../lib/store";
 import { dateFr, dinars, entier } from "../lib/format";
 import { PageHeader } from "../components/Layout";
@@ -14,6 +15,7 @@ import { EmptyState, InfoRow } from "../components/common";
 import { ClientDialog, VehiculeDialog } from "../components/forms";
 import { useToast } from "../components/ui/toast";
 import { StatutFacture } from "./DashboardPage";
+import { NouvelleInterventionDialog } from "./AtelierPage";
 
 export function ClientDetailPage() {
   const { id } = useParams();
@@ -22,6 +24,7 @@ export function ClientDetailPage() {
   const toast = useToast();
   const [edit, setEdit] = useState(false);
   const [addCar, setAddCar] = useState(false);
+  const [nouvelleIntervention, setNouvelleIntervention] = useState(false);
   const [confirm, setConfirm] = useState(false);
 
   const client = db.clients.find((c) => c.id === id);
@@ -30,6 +33,7 @@ export function ClientDetailPage() {
   const vehicules = db.vehicules.filter((v) => v.clientId === client.id);
   const factures = db.factures.filter((f) => f.clientId === client.id).sort((a, b) => b.creeLe.localeCompare(a.creeLe));
   const total = factures.filter((f) => !f.annulee).reduce((s, f) => s + f.totaux.totalTTC, 0);
+  const du = factures.reduce((s, f) => s + resteAPayer(f), 0);
 
   function supprimer() {
     update((d) => supprimerClient(d, client!.id));
@@ -53,8 +57,11 @@ export function ClientDetailPage() {
             <Button variant="outline" onClick={() => setConfirm(true)}>
               <Trash2 /> Supprimer
             </Button>
-            <Button onClick={() => navigate(`/factures/nouvelle?client=${client.id}`)}>
+            <Button variant="outline" onClick={() => navigate(`/factures/nouvelle?client=${client.id}`)}>
               <FilePlus2 /> Nouvelle facture
+            </Button>
+            <Button onClick={() => setNouvelleIntervention(true)}>
+              <Wrench /> Nouvelle intervention
             </Button>
           </>
         }
@@ -66,6 +73,10 @@ export function ClientDetailPage() {
             <InfoRow label="Téléphone" value={client.telephone} />
             <InfoRow label="Adresse" value={client.adresse} />
             <InfoRow label="Total facturé" value={dinars(total)} />
+            <InfoRow
+              label="Reste dû"
+              value={<span className={du > 0 ? "text-amber-700" : undefined}>{dinars(du)}</span>}
+            />
             {client.notes && <p className="mt-3 text-sm whitespace-pre-wrap text-slate-600">{client.notes}</p>}
           </CardBody>
         </Card>
@@ -131,7 +142,7 @@ export function ClientDetailPage() {
                     <Td>{f.vehicule ? `${f.vehicule.immatriculation} — ${f.vehicule.marque} ${f.vehicule.modele}` : "—"}</Td>
                     <Td className="text-right font-medium">{dinars(f.totaux.totalTTC)}</Td>
                     <Td>
-                      <StatutFacture annulee={f.annulee} payee={f.payee} />
+                      <StatutFacture f={f} />
                     </Td>
                   </Tr>
                 ))}
@@ -161,6 +172,7 @@ export function ClientDetailPage() {
         destructive
         onConfirm={supprimer}
       />
+      <NouvelleInterventionDialog open={nouvelleIntervention} onClose={() => setNouvelleIntervention(false)} onCreated={(id) => navigate(`/atelier/${id}`)} clientIdInitial={client.id || undefined} />
     </>
   );
 }
